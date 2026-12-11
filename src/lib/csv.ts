@@ -55,19 +55,17 @@ export function parseCsv(input: string): string[][] {
     throw new DomainError('CSV 每行的列数必须与表头一致');
   return rows;
 }
+/** True when a spreadsheet would evaluate the value as a formula. */
+const formulaLead = (value: string) =>
+  ['=', '+', '-', '@'].includes(value.trimStart().charAt(0)) ||
+  value.startsWith(TAB) ||
+  value.startsWith(CR);
 export function encodeCsv(rows: string[][]): string {
   return rows
     .map((row) =>
       row
         .map((value) => {
-          const v = String(value);
-          const first = v.trimStart().charAt(0);
-          const safe =
-            ['=', '+', '-', '@'].includes(first) ||
-            v.startsWith(TAB) ||
-            v.startsWith(CR)
-              ? "'" + v
-              : v;
+          const safe = formulaLead(value) ? "'" + value : value;
           return '"' + safe.replaceAll('"', '""') + '"';
         })
         .join(','),
@@ -79,7 +77,9 @@ export function encodeCsvDocument(rows: string[][]): string {
 }
 /** Inverse of the export guard, so a re-import restores the original value. */
 export function unguardFormula(value: string): string {
-  return /^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value;
+  return value.startsWith("'") && formulaLead(value.slice(1))
+    ? value.slice(1)
+    : value;
 }
 /** Chinese Excel often saves GBK; strict decoding never invents mojibake. */
 export function decodeCsvFile(bytes: Uint8Array): {

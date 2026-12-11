@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addDaysToDate,
   BirthdayService,
+  isCivilDate,
   localDate,
   type BirthdayInput,
 } from '../../src/services/birthday';
@@ -402,5 +403,18 @@ describe('additional calendar boundaries', () => {
         new Date('0099-01-01T00:00:00Z'),
       ),
     ).toEqual({ date: '0099-02-28', daysUntil: 58, age: 95 });
+  });
+  it('recognizes real calendar dates without throwing', () => {
+    expect(isCivilDate('2026-12-18')).toBe(true);
+    expect(isCivilDate('2024-02-29')).toBe(true);
+    for (const value of [
+      '2026-02-30',
+      '2026-13-01',
+      '2026-12-18x',
+      '2026-2-8',
+      'abc',
+      '',
+    ])
+      expect(isCivilDate(value)).toBe(false);
   });
 });

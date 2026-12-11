@@ -66,6 +66,35 @@ export function Textarea(props: ComponentProps<'textarea'>) {
     <textarea {...props} className={cn('input textarea', props.className)} />
   );
 }
+/** Links a field's control, also when a layout wrapper such as a password row surrounds it. */
+function wireControl(
+  node: ReactNode,
+  wiring: { invalid: boolean; described: string },
+): ReactNode {
+  if (!isValidElement<Record<string, unknown>>(node)) return node;
+  if (![Input, Select, Textarea].some((control) => control === node.type)) {
+    // React children of an element are a ReactNode by definition.
+    const children = node.props.children as ReactNode;
+    return children == null
+      ? node
+      : cloneElement(
+          node,
+          node.props,
+          Children.map(children, (child) => wireControl(child, wiring)),
+        );
+  }
+  const existing = node.props['aria-describedby'];
+  const describedBy = [
+    typeof existing === 'string' ? existing : '',
+    wiring.described,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return cloneElement(node, {
+    ...(wiring.invalid ? { 'aria-invalid': true } : {}),
+    ...(describedBy ? { 'aria-describedby': describedBy } : {}),
+  });
+}
 export function Field({
   label,
   id,
@@ -81,29 +110,17 @@ export function Field({
   children: ReactNode;
   className?: string;
 }) {
+  const described = [error ? `${id}-error` : '', hint ? `${id}-hint` : '']
+    .filter(Boolean)
+    .join(' ');
   return (
     <div className={cn('field', className)}>
       <label htmlFor={id}>{label}</label>
-      {Children.map(children, (child) => {
-        // Only real controls get the wiring; layout wrappers stay untouched.
-        if (
-          !isValidElement<Record<string, unknown>>(child) ||
-          ![Input, Select, Textarea].includes(child.type as typeof Input)
-        )
-          return child;
-        const existing = child.props['aria-describedby'];
-        const describedBy = [
-          typeof existing === 'string' ? existing : '',
-          error ? `${id}-error` : '',
-          hint ? `${id}-hint` : '',
-        ]
-          .filter(Boolean)
-          .join(' ');
-        return cloneElement(child, {
-          'aria-invalid': error ? true : child.props['aria-invalid'],
-          ...(describedBy ? { 'aria-describedby': describedBy } : {}),
-        });
-      })}
+      {described
+        ? Children.map(children, (child) =>
+            wireControl(child, { invalid: !!error, described }),
+          )
+        : children}
       {error && (
         <p className="field-error" role="alert" id={`${id}-error`}>
           {error}

@@ -119,6 +119,12 @@ describe('CSV safety and correctness', () => {
       phone: '+8613800000000',
       notes: '- 喜欢喝茶',
     });
+    // The guard looks past leading whitespace, so the reversal must too.
+    const spaced = encodeCsv([['  =1', '\t+1']]);
+    expect(spaced).toContain("'  =1");
+    expect(parseCsv(spaced).map((row) => row.map(unguardFormula))).toEqual([
+      ['  =1', '\t+1'],
+    ]);
   });
   it('reads GBK spreadsheets and refuses text it cannot decode', () => {
     const gbk = Buffer.concat([

@@ -50,6 +50,16 @@ function civilDate(date: string): Date {
   return parsed;
 }
 
+/** True for a real Gregorian date written as yyyy-MM-dd. */
+export function isCivilDate(date: string): boolean {
+  try {
+    civilDate(date);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function zoneFormatter(timeZone: string): Intl.DateTimeFormat {
   if (typeof timeZone !== 'string' || !timeZone || /^[+-]/.test(timeZone)) {
     throw new RangeError('Expected an IANA timezone identifier.');

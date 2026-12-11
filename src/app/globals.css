@@ -845,6 +845,11 @@ input[type='checkbox'] {
   font-size: 11px;
   color: var(--muted);
 }
+.dropdown-heading-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 .dropdown-action {
   background: none;
   border: 0;
@@ -852,10 +857,14 @@ input[type='checkbox'] {
   font-size: 12px;
   font-weight: 550;
   color: var(--primary);
+  cursor: pointer;
+  outline: none;
 }
-.dropdown-action:hover {
+.dropdown-action:hover,
+.dropdown-action[data-highlighted] {
   text-decoration: underline;
   text-underline-offset: 4px;
+  background: none;
 }
 .dropdown-item {
   display: flex;

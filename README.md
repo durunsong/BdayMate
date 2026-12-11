@@ -94,7 +94,7 @@ pnpm cron:process
 
 UTF-8、RFC4180 风格引号。`name,birthdayType` 必填表头；SOLAR 需要 solarMonth/solarDay，LUNAR 需要 lunarMonth/lunarDay。可选 birthYear、isLeapMonth、关系、email、phone、notes、tags、avatar、gender 和日期策略。tags 用 `|` 分隔；relationship 使用 FAMILY/FRIEND/CLASSMATE/COLLEAGUE/MANAGER/CLIENT/PARTNER/OTHER。先从列表导出可得到完整表头。最多 2 MB / 500 人；整批先校验，任何错误不部分写入；重复同名同生日会提示。CSV 导出为潜在公式单元格加前导单引号，防止表格公式注入。
 
-导出文件以 UTF-8 字节顺序标记开头，中文在 Excel、WPS 中可直接阅读；同一文件再次导入会还原这层单引号，`+86` 手机号、以 `-` 开头的备注等保持原值。导入支持 UTF-8 与 GBK 编码的 CSV（中文 Excel 另存的 ANSI 文件）；无法识别编码或已含乱码的文件会被整体拒绝，不会写入任何联系人。通过表单或 CSV 保存的出生年份都不能晚于今年。
+导出文件以 UTF-8 字节顺序标记开头，中文在 Excel、WPS 中可直接阅读；同一文件再次导入会还原这层单引号，`+86` 手机号、以 `-` 开头的备注等保持原值。例外：原始内容本身以单引号开头且紧跟 `=`、`+`、`-`、`@` 时，往返后会少最前面的单引号。导入支持 UTF-8 与 GBK 编码的 CSV（中文 Excel 另存的 ANSI 文件）；无法识别编码或已含乱码的文件会被整体拒绝，不会写入任何联系人，其他单字节编码的文件可能被误判为 GBK。通过表单或 CSV 保存的出生年份都不能晚于今年。
 
 ## 验证
 

@@ -17,17 +17,18 @@ export function NotificationsPanel({ workspace }: { workspace: Workspace }) {
     <>
       <div className="dropdown-heading">
         <strong>通知</strong>
-        <span>{unread} 条未读</span>
-        {unread > 0 && (
-          <button
-            type="button"
-            className="dropdown-action"
-            disabled={pending}
-            onClick={() => void run('markAllNotificationsRead', {})}
-          >
-            全部已读
-          </button>
-        )}
+        <div className="dropdown-heading-side">
+          <span>{unread} 条未读</span>
+          {unread > 0 && (
+            <Dropdown.Item
+              className="dropdown-action"
+              disabled={pending}
+              onSelect={() => void run('markAllNotificationsRead', {})}
+            >
+              全部已读
+            </Dropdown.Item>
+          )}
+        </div>
       </div>
       {notifications.length === 0 ? (
         <p className="dropdown-empty">

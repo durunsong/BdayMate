@@ -69,7 +69,9 @@ test('long histories stay reachable instead of being cut off after fifteen items
   expect(html).not.toContain('祝福动态 15');
   expect(html).toContain('查看更多通知');
   expect(html).toContain('20 条未读');
-  expect(html).toContain('全部已读');
+  // A menu item stays reachable with the arrow keys inside the open menu.
+  expect(html).toMatch(/<div class="dropdown-action"[^>]*>全部已读<\/div>/);
+  expect(html).not.toMatch(/<button[^>]*>全部已读/);
 });
 
 test('fully read histories offer no bulk action', () => {
