@@ -1,5 +1,7 @@
+import type { Metadata } from 'next';
 import { AuthForm } from '@/features/auth';
 import { currentUser } from '@/lib/session';
+export const metadata: Metadata = { title: '验证邮箱' };
 export default async function VerifyEmailPage({
   searchParams,
 }: {

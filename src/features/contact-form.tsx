@@ -30,12 +30,16 @@ import {
 export function ContactForm({
   workspace,
   contact,
+  initialDate,
 }: {
   workspace: Workspace;
   contact?: ContactDTO;
+  initialDate?: string;
 }) {
   const router = useRouter();
   const { run, pending } = useAction();
+  // Calendar quick add passes a solar date; option values carry no leading zero.
+  const [, presetMonth, presetDay] = (initialDate ?? '').split('-').map(Number);
   const {
     register,
     handleSubmit,
@@ -49,8 +53,8 @@ export function ContactForm({
       gender: contact?.gender ?? '',
       birthdayType: contact?.birthdayType ?? 'SOLAR',
       birthYear: contact?.birthYear?.toString() ?? '',
-      solarMonth: contact?.solarMonth?.toString() ?? '1',
-      solarDay: contact?.solarDay?.toString() ?? '1',
+      solarMonth: contact?.solarMonth?.toString() ?? String(presetMonth || 1),
+      solarDay: contact?.solarDay?.toString() ?? String(presetDay || 1),
       lunarMonth: contact?.lunarMonth?.toString() ?? '1',
       lunarDay: contact?.lunarDay?.toString() ?? '1',
       isLeapMonth: contact?.isLeapMonth ?? false,

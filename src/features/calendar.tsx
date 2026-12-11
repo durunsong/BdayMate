@@ -324,31 +324,41 @@ export function BirthdayCalendar({ workspace }: { workspace: Workspace }) {
         description="点击联系人，查看生日、礼物和祝福记录。"
       >
         {selectedDate && dayEvents(selectedDate).length ? (
-          dayEvents(selectedDate).map((event) => (
-            <Link
-              href={`/contacts/${event.contact.id}`}
-              key={event.contact.id}
-              className="birthday-row"
-            >
-              <Avatar name={event.contact.name} src={event.contact.avatar} />
-              <div className="birthday-row-info">
-                <strong>{event.contact.name}</strong>
-                <p className="birthday-meta">
-                  {birthdayLabel(event.contact)}
-                  {event.occurrence.age != null
-                    ? ` · ${event.occurrence.age} 岁`
-                    : ''}
-                </p>
-              </div>
-              <ChevronRight size={16} />
-            </Link>
-          ))
+          <>
+            {dayEvents(selectedDate).map((event) => (
+              <Link
+                href={`/contacts/${event.contact.id}`}
+                key={event.contact.id}
+                className="birthday-row"
+              >
+                <Avatar name={event.contact.name} src={event.contact.avatar} />
+                <div className="birthday-row-info">
+                  <strong>{event.contact.name}</strong>
+                  <p className="birthday-meta">
+                    {birthdayLabel(event.contact)}
+                    {event.occurrence.age != null
+                      ? ` · ${event.occurrence.age} 岁`
+                      : ''}
+                  </p>
+                </div>
+                <ChevronRight size={16} />
+              </Link>
+            ))}
+            <div className="form-actions">
+              <Button asChild variant="secondary">
+                <Link href={`/contacts/new?date=${selectedDate}`}>
+                  <Plus size={14} />
+                  在这天记一个生日
+                </Link>
+              </Button>
+            </div>
+          </>
         ) : (
           <EmptyState
             title="这一天还没有记录生日"
             description="想起了哪位重要的人？现在就把生日记下来。"
-            action="添加联系人"
-            href="/contacts/new"
+            action="在这天记一个生日"
+            href={`/contacts/new?date=${selectedDate}`}
           />
         )}
       </Modal>

@@ -1,7 +1,9 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/session';
 import { getWorkspace } from '@/services/domain';
 import { ContactForm } from '@/features/contact-form';
+export const metadata: Metadata = { title: '编辑联系人' };
 export default async function EditContactPage({
   params,
 }: {

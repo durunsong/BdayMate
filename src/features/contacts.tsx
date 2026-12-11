@@ -26,6 +26,8 @@ import {
   Select,
 } from '@/components/ui';
 import { birthdayLabel, shortDate } from '@/features/contact-display';
+import { decodeCsvFile } from '@/lib/csv';
+import { DomainError } from '@/lib/errors';
 import { relationships, type Workspace } from '@/lib/types';
 import { useAction } from '@/features/use-action';
 export function Contacts({
@@ -90,10 +92,18 @@ export function Contacts({
       return;
     }
     try {
-      setCsv(await file.text());
+      const { text, encoding } = decodeCsvFile(
+        new Uint8Array(await file.arrayBuffer()),
+      );
+      setCsv(text);
       setFileName(file.name);
-    } catch {
-      toast.error('无法读取文件，请重新选择');
+      if (encoding === 'gbk') toast.info('文件不是 UTF-8 编码，已按 GBK 读取');
+    } catch (error) {
+      toast.error(
+        error instanceof DomainError
+          ? error.message
+          : '无法读取文件，请重新选择',
+      );
     }
   }
   return (
@@ -410,7 +420,7 @@ export function Contacts({
         open={importOpen}
         onOpenChange={setImportOpen}
         title="导入生日联系人"
-        description="选择 UTF-8 编码的 CSV 文件。导入前会校验所有行，错误信息会标明位置。"
+        description="选择 CSV 文件，支持 UTF-8 与 GBK 编码，导出的文件可直接再次导入。导入前会校验所有行，错误信息会标明位置。"
       >
         <label className="field">
           <span>CSV 文件</span>

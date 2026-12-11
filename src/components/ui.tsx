@@ -5,6 +5,7 @@ import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { LoaderCircle, X, Cake, ArrowRight } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
+import { Children, cloneElement, isValidElement } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { cn } from '@/lib/utils';
@@ -83,13 +84,36 @@ export function Field({
   return (
     <div className={cn('field', className)}>
       <label htmlFor={id}>{label}</label>
-      {children}
+      {Children.map(children, (child) => {
+        // Only real controls get the wiring; layout wrappers stay untouched.
+        if (
+          !isValidElement<Record<string, unknown>>(child) ||
+          ![Input, Select, Textarea].includes(child.type as typeof Input)
+        )
+          return child;
+        const existing = child.props['aria-describedby'];
+        const describedBy = [
+          typeof existing === 'string' ? existing : '',
+          error ? `${id}-error` : '',
+          hint ? `${id}-hint` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        return cloneElement(child, {
+          'aria-invalid': error ? true : child.props['aria-invalid'],
+          ...(describedBy ? { 'aria-describedby': describedBy } : {}),
+        });
+      })}
       {error && (
-        <p className="field-error" role="alert">
+        <p className="field-error" role="alert" id={`${id}-error`}>
           {error}
         </p>
       )}
-      {hint && <p className="field-hint">{hint}</p>}
+      {hint && (
+        <p className="field-hint" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

@@ -555,6 +555,14 @@ export async function mutate(
           message = '消息已标为已读';
           break;
         }
+        case 'markAllNotificationsRead': {
+          await tx.notification.updateMany({
+            where: { userId, readAt: null },
+            data: { readAt: new Date() },
+          });
+          message = '全部通知已标为已读';
+          break;
+        }
         case 'importContacts': {
           const { csv } = z
             .object({ csv: z.string().max(2_000_000) })

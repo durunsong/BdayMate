@@ -1,6 +1,9 @@
 import { DomainError } from './errors';
 const LF = String.fromCharCode(10),
-  CR = String.fromCharCode(13);
+  CR = String.fromCharCode(13),
+  TAB = String.fromCharCode(9);
+// A leading mark keeps Excel and WPS from reading Chinese text as ANSI.
+export const utf8Bom = String.fromCharCode(0xfeff);
 export function parseCsv(input: string): string[][] {
   if (new TextEncoder().encode(input).byteLength > 2_000_000)
     throw new DomainError('CSV 文件不能超过 2 MB');
@@ -61,7 +64,8 @@ export function encodeCsv(rows: string[][]): string {
           const first = v.trimStart().charAt(0);
           const safe =
             ['=', '+', '-', '@'].includes(first) ||
-            v.startsWith(String.fromCharCode(9))
+            v.startsWith(TAB) ||
+            v.startsWith(CR)
               ? "'" + v
               : v;
           return '"' + safe.replaceAll('"', '""') + '"';
@@ -69,4 +73,34 @@ export function encodeCsv(rows: string[][]): string {
         .join(','),
     )
     .join(CR + LF);
+}
+export function encodeCsvDocument(rows: string[][]): string {
+  return utf8Bom + encodeCsv(rows);
+}
+/** Inverse of the export guard, so a re-import restores the original value. */
+export function unguardFormula(value: string): string {
+  return /^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value;
+}
+/** Chinese Excel often saves GBK; strict decoding never invents mojibake. */
+export function decodeCsvFile(bytes: Uint8Array): {
+  text: string;
+  encoding: 'utf-8' | 'gbk';
+} {
+  try {
+    return {
+      text: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+      encoding: 'utf-8',
+    };
+  } catch {
+    try {
+      return {
+        text: new TextDecoder('gbk', { fatal: true }).decode(bytes),
+        encoding: 'gbk',
+      };
+    } catch {
+      throw new DomainError(
+        '无法识别文件编码，请另存为 UTF-8 编码的 CSV 后重试',
+      );
+    }
+  }
 }

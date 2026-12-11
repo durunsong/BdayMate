@@ -662,6 +662,7 @@ export function SettingsPageContent({ workspace }: { workspace: Workspace }) {
           <Field
             id="delete-account-confirmation"
             label="请输入“注销账户”以确认"
+            hint="如果你通过邮箱验证码登录且尚未重新设置密码，请先在上方「通过邮件设置密码」，再回来注销。"
           >
             <Input
               id="delete-account-confirmation"

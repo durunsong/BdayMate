@@ -1,6 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createElement } from 'react';
 import Home from '../../src/app/page';
+import RootLayout from '../../src/app/layout';
 
 const { currentUser } = vi.hoisted(() => ({ currentUser: vi.fn() }));
 vi.mock('@/lib/session', () => ({ currentUser }));
@@ -25,4 +27,11 @@ test('signed-in visitors can read the homepage and return directly to their dash
   expect(html).toContain('href="/dashboard"');
   expect(html).not.toContain('href="/register"');
   expect(html).not.toContain('href="/login"');
+});
+
+test('the document tells the router about smooth scrolling so route changes land at the top', () => {
+  const html = renderToStaticMarkup(
+    createElement(RootLayout, {} as Parameters<typeof RootLayout>[0], null),
+  );
+  expect(html).toMatch(/<html[^>]*data-scroll-behavior="smooth"/);
 });

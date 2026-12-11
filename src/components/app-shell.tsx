@@ -27,7 +27,7 @@ import { useState, type ReactNode } from 'react';
 import { authClient } from '@/lib/auth-client';
 import type { Workspace } from '@/lib/types';
 import { useNavigation } from '@/stores/navigation';
-import { useAction } from '@/features/use-action';
+import { NotificationsPanel } from '@/features/notifications';
 import { Avatar, Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-provider';
@@ -118,7 +118,6 @@ export function AppShell({
   children: ReactNode;
 }) {
   const { open, setOpen } = useNavigation();
-  const { run, pending } = useAction();
   const [signingOut, setSigningOut] = useState(false);
   const path = usePathname();
   const router = useRouter();
@@ -208,43 +207,7 @@ export function AppShell({
                   sideOffset={12}
                   className="dropdown-content notifications-dropdown"
                 >
-                  <div className="dropdown-heading">
-                    <strong>通知</strong>
-                    <span>{unread} 条未读</span>
-                  </div>
-                  {workspace.notifications.length === 0 ? (
-                    <p className="dropdown-empty">
-                      暂无通知，新的提醒会出现在这里。
-                    </p>
-                  ) : (
-                    workspace.notifications.slice(0, 15).map((n) => (
-                      <Dropdown.Item
-                        key={n.id}
-                        className={cn(
-                          'notification-item',
-                          !n.readAt && 'unread',
-                        )}
-                        disabled={pending}
-                        onSelect={async (event) => {
-                          event.preventDefault();
-                          const result = await run('markNotification', {
-                            id: n.id,
-                          });
-                          if (result.ok && n.href) router.push(n.href);
-                        }}
-                      >
-                        <strong>{n.title}</strong>
-                        <span>{n.body}</span>
-                        <small>
-                          {new Intl.DateTimeFormat('zh-CN', {
-                            timeZone: workspace.timeZone,
-                            month: 'short',
-                            day: 'numeric',
-                          }).format(new Date(n.createdAt))}
-                        </small>
-                      </Dropdown.Item>
-                    ))
-                  )}
+                  <NotificationsPanel workspace={workspace} />
                 </Dropdown.Content>
               </Dropdown.Portal>
             </Dropdown.Root>

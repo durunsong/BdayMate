@@ -4,7 +4,14 @@ import {
   preferenceSchema,
   giftSchema,
 } from '../../src/lib/validation';
-import { parseCsv, encodeCsv } from '../../src/lib/csv';
+import {
+  parseCsv,
+  encodeCsv,
+  encodeCsvDocument,
+  decodeCsvFile,
+  unguardFormula,
+} from '../../src/lib/csv';
+import { contactsFromCsv } from '../../src/services/contact-csv';
 const contact = {
   name: '小林',
   birthdayType: 'SOLAR',
@@ -52,6 +59,24 @@ describe('server data validation', () => {
     ])
       expect(() => preferenceSchema.parse({ ...p, ...patch })).toThrow();
   });
+  it('rejects a birth year later than this year even without the browser check', () => {
+    const spring = { ...contact, solarMonth: 3, solarDay: 1 };
+    expect(
+      contactSchema.safeParse({ ...spring, birthYear: 2001 }).success,
+    ).toBe(true);
+    expect(
+      contactSchema.safeParse({
+        ...spring,
+        birthYear: new Date().getUTCFullYear(),
+      }).success,
+    ).toBe(true);
+    expect(
+      contactSchema.safeParse({
+        ...spring,
+        birthYear: new Date().getUTCFullYear() + 2,
+      }).success,
+    ).toBe(false);
+  });
   it('does not accept fractional cents or a negative budget', () => {
     expect(() =>
       giftSchema.parse({ name: '礼物', contactId: 'a', budget: '10.001' }),
@@ -73,6 +98,47 @@ describe('CSV safety and correctness', () => {
     expect(encodeCsv([['=HYPERLINK("bad")', '+cmd', '@SUM(1)']])).toContain(
       "'=HYPERLINK",
     );
+  });
+  it('also neutralizes carriage returns and marks spreadsheets as UTF-8', () => {
+    expect(encodeCsv([['\r=1', '\t=1']])).toContain("'\r=1");
+    expect(encodeCsv([['\r=1', '\t=1']])).toContain("'\t=1");
+    const document = encodeCsvDocument([['name'], ['小林']]);
+    expect(document.charCodeAt(0)).toBe(0xfeff);
+    expect(parseCsv(document)).toEqual([['name'], ['小林']]);
+  });
+  it('re-imports an exported file without keeping the formula guard', () => {
+    expect(unguardFormula("'+8613800000000")).toBe('+8613800000000');
+    expect(unguardFormula("'小林")).toBe("'小林");
+    const exported = encodeCsv([
+      ['name', 'birthdayType', 'solarMonth', 'solarDay', 'phone', 'notes'],
+      ['@小林', 'SOLAR', '6', '15', '+8613800000000', '- 喜欢喝茶'],
+    ]);
+    expect(exported).toContain("'+8613800000000");
+    expect(contactsFromCsv(exported)[0]).toMatchObject({
+      name: '@小林',
+      phone: '+8613800000000',
+      notes: '- 喜欢喝茶',
+    });
+  });
+  it('reads GBK spreadsheets and refuses text it cannot decode', () => {
+    const gbk = Buffer.concat([
+      Buffer.from('name,birthdayType,solarMonth,solarDay\n'),
+      // GBK bytes for 小林; C1 is never valid UTF-8, so detection falls back.
+      Buffer.from([0xd0, 0xa1, 0xc1, 0xd6]),
+      Buffer.from(',SOLAR,6,15'),
+    ]);
+    const decoded = decodeCsvFile(new Uint8Array(gbk));
+    expect(decoded.encoding).toBe('gbk');
+    expect(decoded.text).toContain('小林');
+    expect(
+      decodeCsvFile(new Uint8Array(Buffer.from('小林', 'utf8'))).encoding,
+    ).toBe('utf-8');
+    expect(() => decodeCsvFile(new Uint8Array([0xff, 0x80]))).toThrow('编码');
+    expect(() =>
+      contactsFromCsv(
+        'name,birthdayType,solarMonth,solarDay\n\uFFFD,SOLAR,6,15',
+      ),
+    ).toThrow('编码');
   });
   it('rejects malformed quote boundaries', () =>
     expect(() =>

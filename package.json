@@ -85,7 +85,9 @@
       "esbuild"
     ],
     "overrides": {
-      "@react-email/render": "2.3.1"
+      "@react-email/render": "2.3.1",
+      "cross-spawn": "^7.1.1",
+      "@prisma/config>effect": "^3.22.1"
     }
   }
 }

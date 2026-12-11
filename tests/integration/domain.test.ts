@@ -10,7 +10,8 @@ import {
   exportData,
 } from '@/services/domain';
 const a = 'test-' + randomUUID(),
-  b = 'test-' + randomUUID();
+  b = 'test-' + randomUUID(),
+  c = 'test-' + randomUUID();
 const input = {
   name: '生日测试',
   birthdayType: 'SOLAR',
@@ -23,7 +24,7 @@ const input = {
 let contactId = '';
 let tagId = '';
 beforeAll(async () => {
-  for (const id of [a, b])
+  for (const id of [a, b, c])
     await db.user.create({
       data: {
         id,
@@ -34,7 +35,7 @@ beforeAll(async () => {
     });
 });
 afterAll(async () => {
-  await db.user.deleteMany({ where: { id: { in: [a, b] } } });
+  await db.user.deleteMany({ where: { id: { in: [a, b, c] } } });
   await db.$disconnect();
 });
 describe('real PostgreSQL domain isolation', () => {
@@ -119,6 +120,35 @@ describe('real PostgreSQL domain isolation', () => {
     });
     expect(await exportContacts(a)).toContain("'=SUM(1)");
   });
+  it('exports a UTF-8 spreadsheet document that re-imports guarded values unchanged', async () => {
+    await mutate(a, 'saveContact', {
+      ...input,
+      name: '@小林',
+      phone: '+8613800000000',
+      notes: '- 喜欢喝茶',
+    });
+    const csv = await exportContacts(a);
+    expect(csv.charCodeAt(0)).toBe(0xfeff);
+    expect(csv).toContain("'+8613800000000");
+    await mutate(c, 'importContacts', { csv });
+    expect(
+      (await getWorkspace(c)).contacts.find(
+        (contact) => contact.name === '@小林',
+      ),
+    ).toMatchObject({ phone: '+8613800000000', notes: '- 喜欢喝茶' });
+    await expect(
+      mutate(c, 'importContacts', {
+        csv: 'name,birthdayType,solarMonth,solarDay\n\uFFFD,SOLAR,6,15',
+      }),
+    ).rejects.toThrow('编码');
+    await expect(
+      mutate(c, 'importContacts', {
+        csv: `name,birthdayType,solarMonth,solarDay,birthYear\n未来,SOLAR,6,15,${
+          new Date().getUTCFullYear() + 2
+        }`,
+      }),
+    ).rejects.toThrow('今年');
+  });
   it('scopes bulk operations as an atomic set', async () => {
     await expect(
       mutate(b, 'bulkContacts', { ids: [contactId], operation: 'delete' }),
@@ -153,6 +183,18 @@ describe('real PostgreSQL domain isolation', () => {
       ),
     ).toBe(true);
     expect((await getWorkspace(a)).wishRecords[0].contactId).toBe(contactId);
+  });
+  it('marks every owned notification as read at once', async () => {
+    expect((await getWorkspace(a)).notifications.some((n) => !n.readAt)).toBe(
+      true,
+    );
+    await mutate(a, 'markAllNotificationsRead', {});
+    expect(
+      (await getWorkspace(a)).notifications.filter((n) => !n.readAt),
+    ).toHaveLength(0);
+    await expect(
+      mutate(b, 'markAllNotificationsRead', {}),
+    ).resolves.toMatchObject({ message: expect.any(String) });
   });
   it('imports the documented 500-row limit atomically', async () => {
     const date = addDaysToDate(localDate(new Date(), 'Asia/Shanghai'), 14);

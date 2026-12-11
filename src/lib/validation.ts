@@ -93,6 +93,18 @@ export const contactSchema = z
       : { solarMonth: null, solarDay: null }),
   }))
   .superRefine((value, ctx) => {
+    // CSV import skips the browser check. The newest civil year on Earth
+    // avoids rejecting a newborn for users whose local year has not rolled over.
+    if (
+      value.birthYear !== null &&
+      value.birthYear >
+        Number(localDate(new Date(), 'Pacific/Kiritimati').slice(0, 4))
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: '出生年份不能晚于今年',
+        path: ['birthYear'],
+      });
     try {
       BirthdayService.next(value);
     } catch (e) {

@@ -94,6 +94,8 @@ pnpm cron:process
 
 UTF-8、RFC4180 风格引号。`name,birthdayType` 必填表头；SOLAR 需要 solarMonth/solarDay，LUNAR 需要 lunarMonth/lunarDay。可选 birthYear、isLeapMonth、关系、email、phone、notes、tags、avatar、gender 和日期策略。tags 用 `|` 分隔；relationship 使用 FAMILY/FRIEND/CLASSMATE/COLLEAGUE/MANAGER/CLIENT/PARTNER/OTHER。先从列表导出可得到完整表头。最多 2 MB / 500 人；整批先校验，任何错误不部分写入；重复同名同生日会提示。CSV 导出为潜在公式单元格加前导单引号，防止表格公式注入。
 
+导出文件以 UTF-8 字节顺序标记开头，中文在 Excel、WPS 中可直接阅读；同一文件再次导入会还原这层单引号，`+86` 手机号、以 `-` 开头的备注等保持原值。导入支持 UTF-8 与 GBK 编码的 CSV（中文 Excel 另存的 ANSI 文件）；无法识别编码或已含乱码的文件会被整体拒绝，不会写入任何联系人。通过表单或 CSV 保存的出生年份都不能晚于今年。
+
 ## 验证
 
 ```sh
@@ -108,6 +110,8 @@ pnpm db:status
 ```
 
 数据库集成测试需要可写的专用开发库；只创建唯一 `test-…@example.test` 账号并按本次记录 ID 清理。测试不会清空已有数据。E2E 启动独立 loopback SMTP 捕获与测试应用；详情见 [E2E 手册](docs/e2e.md)。外部 SMTP 由部署环境配置；回归测试始终覆盖为本地捕获服务，不向真实联系人试发。
+
+仓库内的持续集成（[ci.yml](.github/workflows/ci.yml)）在推送到 `main` 和合并请求时执行锁定安装、Prisma 客户端生成、lint、类型检查、单元测试和生产构建，构建只使用占位配置。数据库集成测试与浏览器测试需要开发库凭据与浏览器，仍在本地运行。
 
 ## 版本与交付状态
 
