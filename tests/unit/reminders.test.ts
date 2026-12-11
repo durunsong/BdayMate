@@ -1,7 +1,9 @@
-import 'dotenv/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { reminderInstant } from '../../src/services/reminders';
 import { authorizeCron, readCronOptions } from '../../src/lib/cron-auth';
+
+// These checks are pure or stop before queue access; no database or local .env is needed.
+vi.mock('../../src/lib/db', () => ({ db: {} }));
 
 afterEach(() => vi.unstubAllEnvs());
 
