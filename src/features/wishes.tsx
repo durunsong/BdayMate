@@ -1,6 +1,6 @@
 'use client';
 import { useState, type FormEvent } from 'react';
-import { Check, Copy, Heart, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, Heart, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   Badge,
@@ -15,91 +15,64 @@ import {
   Select,
   Textarea,
 } from '@/components/ui';
-import { relationships, type Relationship, type Workspace } from '@/lib/types';
+import { relationships, type Workspace } from '@/lib/types';
+import { defaultWishes, type Wish } from '@/lib/default-wishes';
+import { includesTokens } from '@/lib/search';
 import { useAction } from '@/features/use-action';
-type Wish = {
-  id: string;
-  title: string;
-  content: string;
-  relationship: Relationship;
-};
-export const defaultWishes: Wish[] = [
-  {
-    id: 'default-family',
-    title: '把爱放进平常日子',
-    relationship: 'FAMILY',
-    content:
-      '生日快乐！愿你每一天都平安顺遂，吃得香、睡得好，心里常有欢喜。往后的岁岁年年，我们一起慢慢过。',
-  },
-  {
-    id: 'default-friend',
-    title: '一起长大，也一起快乐',
-    relationship: 'FRIEND',
-    content:
-      '又陪你走过了一年，真好。愿新的一岁，有想见的人、想做的事，也有说走就走的勇气。生日快乐，我的好朋友！',
-  },
-  {
-    id: 'default-classmate',
-    title: '青春里的老朋友',
-    relationship: 'CLASSMATE',
-    content:
-      '从同窗到各自奔忙，不变的是那份熟悉与牵挂。祝你生日快乐，新的一岁继续做自己喜欢的事，遇见更多值得期待的风景。',
-  },
-  {
-    id: 'default-colleague',
-    title: '工作之外，也有好生活',
-    relationship: 'COLLEAGUE',
-    content:
-      '生日快乐！愿新的一岁，工作顺心，生活有趣，努力都有回响，休息也能心安。感谢一直以来的并肩同行。',
-  },
-  {
-    id: 'default-manager',
-    title: '一份真诚的祝愿',
-    relationship: 'MANAGER',
-    content:
-      '祝您生日快乐！感谢一直以来的指导与支持。愿您新的一岁事业顺遂、身体安康，生活中常有轻松与喜悦。',
-  },
-  {
-    id: 'default-client',
-    title: '把心意送到身边',
-    relationship: 'CLIENT',
-    content:
-      '祝您生日快乐！愿新的一岁健康常伴、诸事顺意。感谢您的信任，愿未来的日子继续携手，共赴更好的风景。',
-  },
-  {
-    id: 'default-partner',
-    title: '同行之幸',
-    relationship: 'PARTNER',
-    content:
-      '生日快乐！感谢一路同行与彼此支持。愿新的一岁，事业有新收获，生活有小确幸，每一份期待都慢慢成真。',
-  },
-  {
-    id: 'default-other',
-    title: '平凡日子里的一束光',
-    relationship: 'OTHER',
-    content:
-      '愿新的一岁，有人惦记，有事可期，有勇气奔赴热爱，也有余裕享受日常。生日快乐，愿你被生活温柔以待。',
-  },
-];
-export function Wishes({ workspace }: { workspace: Workspace }) {
+// Curated wishes are shared read-only templates; editing one saves a personal copy.
+const curated = (wish: Wish) => wish.id.startsWith('default-');
+export function Wishes({
+  workspace,
+  initialQuery = '',
+}: {
+  workspace: Workspace;
+  initialQuery?: string;
+}) {
   const [relationship, setRelationship] = useState('');
   const [tab, setTab] = useState('all');
+  const [query, setQuery] = useState(initialQuery);
   const [editing, setEditing] = useState<Wish | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Wish | null>(null);
   const [recording, setRecording] = useState<Wish | null>(null);
+  const [deletingRecord, setDeletingRecord] = useState<{
+    id: string;
+    content: string;
+  } | null>(null);
+  const [count, setCount] = useState(0);
   const { run, pending } = useAction();
+  const contactName = new Map(workspace.contacts.map((c) => [c.id, c.name]));
+  const sentDate = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: workspace.timeZone,
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+  const hasActiveContact = workspace.contacts.some((c) => !c.archivedAt);
+  const filtering = !!relationship || !!query;
+  // Opening a curated wish saves a personal copy rather than editing the template.
+  const basedOnCurated =
+    editing !== null && editing !== 'new' && curated(editing);
   const list = (
     tab === 'custom'
       ? workspace.wishes
       : tab === 'default'
         ? defaultWishes
         : [...workspace.wishes, ...defaultWishes]
-  ).filter((w) => !relationship || w.relationship === relationship);
+  )
+    .filter((w) => !relationship || w.relationship === relationship)
+    .filter((w) => includesTokens(`${w.title} ${w.content}`, query));
+  function edit(wish: Wish | 'new') {
+    setEditing(wish);
+    setCount(wish === 'new' ? 0 : wish.content.length);
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const result = await run('saveWish', {
-      id: editing && editing !== 'new' ? editing.id : undefined,
+      id:
+        editing && editing !== 'new' && !curated(editing)
+          ? editing.id
+          : undefined,
       title: data.get('title'),
       content: data.get('content'),
       relationship: data.get('relationship'),
@@ -120,7 +93,7 @@ export function Wishes({ workspace }: { workspace: Workspace }) {
         title="有些心意，值得好好说"
         description="收藏一句恰到好处的祝福，在重要的日子送给重要的人。"
       >
-        <Button onClick={() => setEditing('new')}>
+        <Button onClick={() => edit('new')}>
           <Plus size={16} />
           写一段祝福
         </Button>
@@ -144,19 +117,30 @@ export function Wishes({ workspace }: { workspace: Workspace }) {
             </button>
           ))}
         </div>
-        <Select
-          aria-label="按关系筛选祝福"
-          value={relationship}
-          onChange={(e) => setRelationship(e.target.value)}
-          style={{ width: 155 }}
-        >
-          <option value="">所有关系</option>
-          {Object.entries(relationships).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </Select>
+        <div className="row flex-wrap">
+          <div className="search-input" style={{ width: 210 }}>
+            <Search size={17} />
+            <Input
+              aria-label="按关键词查找祝福"
+              placeholder="搜索标题或内容…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <Select
+            aria-label="按关系筛选祝福"
+            value={relationship}
+            onChange={(e) => setRelationship(e.target.value)}
+            style={{ width: 155 }}
+          >
+            <option value="">所有关系</option>
+            {Object.entries(relationships).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </div>
       </div>
       {list.length ? (
         <div className="wishes-grid">
@@ -169,18 +153,25 @@ export function Wishes({ workspace }: { workspace: Workspace }) {
               <blockquote>{wish.content}</blockquote>
               <div className="wish-card-foot">
                 <span className="small muted">
-                  {wish.id.startsWith('default-')
-                    ? 'BdayMate 精选'
-                    : '我的收藏'}
+                  {curated(wish) ? 'BdayMate 精选' : '我的收藏'}
                 </span>
                 <div className="row">
-                  {!wish.id.startsWith('default-') && (
+                  {curated(wish) ? (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`基于${wish.title}创建我的版本`}
+                      onClick={() => edit(wish)}
+                    >
+                      <Pencil size={14} />
+                    </Button>
+                  ) : (
                     <>
                       <Button
                         size="icon"
                         variant="ghost"
                         aria-label={`编辑${wish.title}`}
-                        onClick={() => setEditing(wish)}
+                        onClick={() => edit(wish)}
                       >
                         <Pencil size={14} />
                       </Button>
@@ -219,18 +210,78 @@ export function Wishes({ workspace }: { workspace: Workspace }) {
         <Panel>
           <EmptyState
             icon={<Heart size={29} />}
-            title="收好你的第一份祝福"
-            description="写下真心话，或先去精选祝福里找一点灵感。"
-            action="写一段祝福"
-            onAction={() => setEditing('new')}
+            title={filtering ? '没有匹配的祝福' : '收好你的第一份祝福'}
+            description={
+              filtering
+                ? '换一个关键词，或调整关系筛选试试。'
+                : '写下真心话，或先去精选祝福里找一点灵感。'
+            }
+            action={filtering ? '清除筛选' : '写一段祝福'}
+            onAction={() => {
+              if (!filtering) return edit('new');
+              setQuery('');
+              setRelationship('');
+            }}
           />
+        </Panel>
+      )}
+      {workspace.wishRecords.length > 0 && (
+        <Panel className="wishes-history">
+          <div className="panel-heading">
+            <h2>最近送出的祝福</h2>
+            <span className="small muted">
+              {workspace.wishRecords.length} 条记录
+            </span>
+          </div>
+          {workspace.wishRecords.slice(0, 10).map((record) => (
+            <div className="queue-item" key={record.id}>
+              <div className="row-between">
+                <p className="small muted">
+                  送给 {contactName.get(record.contactId) ?? '已删除的联系人'} ·{' '}
+                  {sentDate.format(new Date(record.sentAt))}
+                </p>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label="删除这条祝福记录"
+                  onClick={() => setDeletingRecord(record)}
+                >
+                  <Trash2 size={14} />
+                </Button>
+              </div>
+              <p
+                style={{
+                  whiteSpace: 'pre-wrap',
+                  lineHeight: 1.9,
+                  marginTop: 9,
+                }}
+              >
+                {record.content}
+              </p>
+            </div>
+          ))}
+          {workspace.wishRecords.length > 10 && (
+            <p className="field-hint" style={{ padding: '0 24px 18px' }}>
+              仅显示最近 10 条，完整记录可在联系人详情中查看。
+            </p>
+          )}
         </Panel>
       )}
       <Modal
         open={!!editing}
         onOpenChange={(open) => !open && setEditing(null)}
-        title={editing === 'new' ? '写一段生日祝福' : '编辑祝福语'}
-        description="字数不必很多，真诚就很好。"
+        title={
+          editing === 'new'
+            ? '写一段生日祝福'
+            : basedOnCurated
+              ? '基于精选祝福，写一个自己的版本'
+              : '编辑祝福语'
+        }
+        description={
+          basedOnCurated
+            ? '精选祝福会原样保留；保存后会新增一条属于你的祝福语。'
+            : '字数不必很多，真诚就很好。'
+        }
       >
         <form onSubmit={save} className="stack">
           <Field id="wish-title" label="祝福标题 *">
@@ -257,7 +308,11 @@ export function Wishes({ workspace }: { workspace: Workspace }) {
               ))}
             </Select>
           </Field>
-          <Field id="wish-content" label="祝福内容 *">
+          <Field
+            id="wish-content"
+            label="祝福内容 *"
+            hint={`${count} / 3000 字`}
+          >
             <Textarea
               id="wish-content"
               name="content"
@@ -265,6 +320,7 @@ export function Wishes({ workspace }: { workspace: Workspace }) {
               maxLength={3000}
               rows={6}
               defaultValue={editing && editing !== 'new' ? editing.content : ''}
+              onChange={(e) => setCount(e.target.value.length)}
             />
           </Field>
           <div className="form-actions">
@@ -295,7 +351,7 @@ export function Wishes({ workspace }: { workspace: Workspace }) {
               (
                 await run('recordWish', {
                   contactId: data.get('contactId'),
-                  content: recording?.content,
+                  content: data.get('content'),
                 })
               ).ok
             )
@@ -303,7 +359,12 @@ export function Wishes({ workspace }: { workspace: Workspace }) {
           }}
           className="stack"
         >
-          <Field id="record-contact" label="送给哪位联系人">
+          <p className="small muted">来自「{recording?.title}」</p>
+          <Field
+            id="record-contact"
+            label="送给哪位联系人"
+            hint={hasActiveContact ? undefined : '请先添加一位联系人。'}
+          >
             <Select
               id="record-contact"
               name="contactId"
@@ -322,13 +383,24 @@ export function Wishes({ workspace }: { workspace: Workspace }) {
                 ))}
             </Select>
           </Field>
-          {!workspace.contacts.length && (
-            <p className="field-hint">请先添加一位联系人。</p>
-          )}
+          <Field
+            id="record-content"
+            label="祝福内容 *"
+            hint="可以直接使用，也可以针对这位联系人修改后再记录。"
+          >
+            <Textarea
+              id="record-content"
+              name="content"
+              required
+              maxLength={3000}
+              rows={5}
+              defaultValue={recording?.content}
+            />
+          </Field>
           <div className="form-actions">
             <Button
               type="submit"
-              disabled={!workspace.contacts.length}
+              disabled={!hasActiveContact}
               loading={pending}
             >
               保存发送记录
@@ -345,6 +417,20 @@ export function Wishes({ workspace }: { workspace: Workspace }) {
         onConfirm={async () => {
           if (deleting && (await run('deleteWish', { id: deleting.id })).ok)
             setDeleting(null);
+        }}
+      />
+      <ConfirmDialog
+        open={!!deletingRecord}
+        onOpenChange={(open) => !open && setDeletingRecord(null)}
+        title="删除这条祝福记录？"
+        description="只删除这条送出记录，不会影响联系人和祝福语。"
+        pending={pending}
+        onConfirm={async () => {
+          if (
+            deletingRecord &&
+            (await run('deleteWishRecord', { id: deletingRecord.id })).ok
+          )
+            setDeletingRecord(null);
         }}
       />
     </>

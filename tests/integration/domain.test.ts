@@ -184,6 +184,58 @@ describe('real PostgreSQL domain isolation', () => {
     ).toBe(true);
     expect((await getWorkspace(a)).wishRecords[0].contactId).toBe(contactId);
   });
+  it('lets only the owner remove a sent-wish record', async () => {
+    const record = (await getWorkspace(a)).wishRecords[0];
+    await expect(
+      mutate(b, 'deleteWishRecord', { id: record.id }),
+    ).rejects.toThrow();
+    await mutate(a, 'deleteWishRecord', { id: record.id });
+    expect((await getWorkspace(a)).wishRecords).toHaveLength(0);
+  });
+  it('names a duplicate tag instead of surfacing a database constraint', async () => {
+    await expect(mutate(a, 'saveTag', { name: '重要的人' })).rejects.toThrow(
+      '同名',
+    );
+    const second = (await mutate(a, 'saveTag', { name: '次要的人' })).data as {
+      id: string;
+    };
+    await expect(
+      mutate(a, 'saveTag', { id: second.id, name: '重要的人' }),
+    ).rejects.toThrow('同名');
+    await expect(
+      mutate(a, 'saveTag', { id: second.id, name: '次要的人' }),
+    ).resolves.toMatchObject({ data: { id: second.id } });
+  });
+  it('moves contacts to a chosen tag before deleting the old one', async () => {
+    const source = (await mutate(a, 'saveTag', { name: '待合并' })).data as {
+      id: string;
+    };
+    const target = (await mutate(a, 'saveTag', { name: '合并目标' })).data as {
+      id: string;
+    };
+    await mutate(a, 'saveContact', {
+      ...input,
+      name: '合并联系人',
+      tagIds: [source.id],
+    });
+    const foreign = (await mutate(b, 'saveTag', { name: '别人的标签' }))
+      .data as { id: string };
+    await expect(
+      mutate(b, 'deleteTag', { id: source.id, moveTo: target.id }),
+    ).rejects.toThrow();
+    await expect(
+      mutate(a, 'deleteTag', { id: source.id, moveTo: foreign.id }),
+    ).rejects.toThrow('转移到的标签');
+    expect(await db.contactTag.count({ where: { tagId: source.id } })).toBe(1);
+    await expect(
+      mutate(a, 'deleteTag', { id: source.id, moveTo: target.id }),
+    ).resolves.toMatchObject({ message: '标签已删除，1 位联系人已转移' });
+    const workspace = await getWorkspace(a);
+    expect(workspace.tags.some((tag) => tag.id === source.id)).toBe(false);
+    expect(
+      workspace.contacts.find((c) => c.name === '合并联系人')?.tags,
+    ).toEqual([expect.objectContaining({ id: target.id })]);
+  });
   it('marks every owned notification as read at once', async () => {
     expect((await getWorkspace(a)).notifications.some((n) => !n.readAt)).toBe(
       true,

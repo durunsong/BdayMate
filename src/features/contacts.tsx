@@ -34,12 +34,14 @@ export function Contacts({
   workspace,
   initialTag = '',
   initialRelationship = '',
+  initialQuery = '',
 }: {
   workspace: Workspace;
   initialTag?: string;
   initialRelationship?: string;
+  initialQuery?: string;
 }) {
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialQuery);
   const [relationship, setRelationship] = useState(initialRelationship);
   const [tag, setTag] = useState(initialTag);
   const [month, setMonth] = useState('');

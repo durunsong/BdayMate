@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
-import { Pencil, Plus, Tags, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Search, Tags, Trash2 } from 'lucide-react';
 import {
+  Avatar,
   Button,
   ConfirmDialog,
   EmptyState,
@@ -11,9 +12,11 @@ import {
   Modal,
   PageHeading,
   Panel,
+  Select,
   Textarea,
 } from '@/components/ui';
 import { relationships, type TagDTO, type Workspace } from '@/lib/types';
+import { includesTokens } from '@/lib/search';
 import { useAction } from '@/features/use-action';
 const colors = [
   '#6366F1',
@@ -25,14 +28,40 @@ const colors = [
   '#468AB8',
   '#64748B',
 ];
-export function Groups({ workspace }: { workspace: Workspace }) {
+export function Groups({
+  workspace,
+  initialQuery = '',
+}: {
+  workspace: Workspace;
+  initialQuery?: string;
+}) {
   const [editing, setEditing] = useState<TagDTO | 'new' | null>(null);
   const [deleting, setDeleting] = useState<TagDTO | null>(null);
+  const [moveTo, setMoveTo] = useState('');
   const [color, setColor] = useState(colors[0]);
+  const [query, setQuery] = useState(initialQuery);
+  const [sort, setSort] = useState('created');
   const { run, pending } = useAction();
+  const active = workspace.contacts.filter((c) => !c.archivedAt);
+  const members = (tagId: string) =>
+    active.filter((c) => c.tags.some((t) => t.id === tagId));
+  const others = workspace.tags.filter((t) => t.id !== deleting?.id);
+  const tags = workspace.tags
+    .filter((t) => includesTokens(`${t.name} ${t.description ?? ''}`, query))
+    .sort((a, b) =>
+      sort === 'name'
+        ? a.name.localeCompare(b.name, 'zh-CN')
+        : sort === 'count'
+          ? b.count - a.count
+          : 0,
+    );
   function edit(tag: TagDTO | 'new') {
     setEditing(tag);
     setColor(tag === 'new' ? colors[0] : tag.color);
+  }
+  function remove(tag: TagDTO) {
+    setDeleting(tag);
+    setMoveTo('');
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,23 +97,38 @@ export function Groups({ workspace }: { workspace: Workspace }) {
             key={key}
           >
             <strong>{label}</strong>
-            <span>
-              {
-                workspace.contacts.filter(
-                  (c) => c.relationship === key && !c.archivedAt,
-                ).length
-              }
-            </span>
+            <span>{active.filter((c) => c.relationship === key).length}</span>
           </Link>
         ))}
       </div>
       <div className="panel-heading" style={{ paddingLeft: 0 }}>
         <h2>我的标签</h2>
-        <span className="small muted">{workspace.tags.length} 个标签</span>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <span className="small muted">{workspace.tags.length} 个标签</span>
+          <div className="search-input" style={{ width: 190 }}>
+            <Search size={17} />
+            <Input
+              aria-label="按关键词查找标签"
+              placeholder="搜索标签…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <Select
+            aria-label="标签排序方式"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            style={{ width: 124 }}
+          >
+            <option value="created">创建顺序</option>
+            <option value="name">按名称</option>
+            <option value="count">按联系人数</option>
+          </Select>
+        </div>
       </div>
-      {workspace.tags.length ? (
+      {tags.length ? (
         <div className="tag-grid">
-          {workspace.tags.map((tag) => (
+          {tags.map((tag) => (
             <Panel className="tag-card" key={tag.id}>
               <div className="row-between">
                 <h3>
@@ -97,25 +141,36 @@ export function Groups({ workspace }: { workspace: Workspace }) {
                 <div className="row">
                   <Button
                     variant="ghost"
-                    size="icon"
-                    aria-label={`编辑${tag.name}`}
+                    size="sm"
+                    aria-label={`编辑标签${tag.name}`}
                     onClick={() => edit(tag)}
                   >
-                    <Pencil size={15} />
+                    <Pencil size={14} />
+                    编辑
                   </Button>
                   <Button
                     variant="ghost"
-                    size="icon"
-                    aria-label={`删除${tag.name}`}
-                    onClick={() => setDeleting(tag)}
+                    size="sm"
+                    aria-label={`删除标签${tag.name}`}
+                    onClick={() => remove(tag)}
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={14} />
+                    删除
                   </Button>
                 </div>
               </div>
               <p>{tag.description || '为这一份特别的联系，留一个标记。'}</p>
               <div className="tag-card-foot">
-                <span>{tag.count} 位联系人</span>
+                <div className="tag-members" title={`${tag.count} 位联系人`}>
+                  {members(tag.id)
+                    .slice(0, 4)
+                    .map((c) => (
+                      <span key={c.id} title={c.name}>
+                        <Avatar name={c.name} src={c.avatar} size="small" />
+                      </span>
+                    ))}
+                  <span>{tag.count} 位联系人</span>
+                </div>
                 <Link className="text-link" href={`/contacts?tag=${tag.id}`}>
                   查看联系人 →
                 </Link>
@@ -127,10 +182,14 @@ export function Groups({ workspace }: { workspace: Workspace }) {
         <Panel>
           <EmptyState
             icon={<Tags size={29} />}
-            title="给重要的人，一个特别的标记"
-            description="例如“需要准备礼物”“很久没联系”。一个联系人可以拥有多个标签。"
-            action="创建第一个标签"
-            onAction={() => edit('new')}
+            title={query ? '没有匹配的标签' : '给重要的人，一个特别的标记'}
+            description={
+              query
+                ? '换一个关键词试试。'
+                : '例如“需要准备礼物”“很久没联系”。一个联系人可以拥有多个标签。'
+            }
+            action={query ? '清除搜索' : '创建第一个标签'}
+            onAction={() => (query ? setQuery('') : edit('new'))}
           />
         </Panel>
       )}
@@ -203,13 +262,48 @@ export function Groups({ workspace }: { workspace: Workspace }) {
         open={!!deleting}
         onOpenChange={(open) => !open && setDeleting(null)}
         title={`删除“${deleting?.name}”？`}
-        description="这会移除联系人与该标签的关联，联系人本身会被保留。"
+        description={
+          deleting?.count
+            ? `${deleting.count} 位联系人带有这个标签。联系人本身会被保留，你可以把他们转移到另一个标签，或直接取消关联。`
+            : '这会移除联系人与该标签的关联，联系人本身会被保留。'
+        }
         pending={pending}
         onConfirm={async () => {
-          if (deleting && (await run('deleteTag', { id: deleting.id })).ok)
+          if (
+            deleting &&
+            (
+              await run('deleteTag', {
+                id: deleting.id,
+                moveTo: moveTo || undefined,
+              })
+            ).ok
+          )
             setDeleting(null);
         }}
-      />
+      >
+        {deleting?.count ? (
+          others.length ? (
+            <Field id="tag-move" label="把这些联系人转移到">
+              <Select
+                id="tag-move"
+                value={moveTo}
+                onChange={(e) => setMoveTo(e.target.value)}
+              >
+                <option value="">不转移，仅取消关联</option>
+                {others.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : (
+            <p className="field-hint">
+              这是你唯一的标签，删除后这些联系人将不再带有标签。
+            </p>
+          )
+        ) : null}
+      </ConfirmDialog>
     </>
   );
 }

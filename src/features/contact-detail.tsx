@@ -40,7 +40,7 @@ import {
 } from '@/lib/types';
 import { birthdayLabel, shortDate } from '@/features/contact-display';
 import { ContactGreetingForm, ContactReminderForm } from '@/features/reminders';
-import { defaultWishes } from '@/features/wishes';
+import { defaultWishes } from '@/lib/default-wishes';
 import { useAction } from '@/features/use-action';
 const giftStates = {
   IDEA: '礼物灵感',

@@ -366,6 +366,17 @@ export async function mutate(
         }
         case 'saveTag': {
           const { id, ...fields } = tagSchema.parse(input);
+          // The database also rejects duplicates; this names the cause.
+          if (
+            await tx.tag.count({
+              where: {
+                userId,
+                name: fields.name,
+                ...(id ? { id: { not: id } } : {}),
+              },
+            })
+          )
+            throw new DomainError('已有同名标签，请换一个名称');
           if (id) {
             assertAffected(
               (await tx.tag.updateMany({ where: { id, userId }, data: fields }))
@@ -380,11 +391,35 @@ export async function mutate(
           break;
         }
         case 'deleteTag': {
-          const { id } = idInput.parse(input);
-          assertAffected(
-            (await tx.tag.deleteMany({ where: { id, userId } })).count,
-          );
-          message = '标签已删除，联系人仍保留';
+          const { id, moveTo } = z
+            .object({ id: idSchema, moveTo: idSchema.optional() })
+            .parse(input);
+          if (!(await tx.tag.count({ where: { id, userId } })))
+            throw new DomainError('标签不存在或无权访问', 404);
+          let moved = 0;
+          if (moveTo && moveTo !== id) {
+            if (!(await tx.tag.count({ where: { id: moveTo, userId } })))
+              throw new DomainError('转移到的标签不存在或无权访问');
+            const contactIds = (
+              await tx.contactTag.findMany({
+                where: { tagId: id, userId },
+                select: { contactId: true },
+              })
+            ).map((row) => row.contactId);
+            moved = contactIds.length;
+            // A contact has one link per tag, so drop the target links first.
+            await tx.contactTag.deleteMany({
+              where: { tagId: moveTo, userId, contactId: { in: contactIds } },
+            });
+            await tx.contactTag.updateMany({
+              where: { tagId: id, userId },
+              data: { tagId: moveTo },
+            });
+          }
+          await tx.tag.deleteMany({ where: { id, userId } });
+          message = moved
+            ? `标签已删除，${moved} 位联系人已转移`
+            : '标签已删除，联系人仍保留';
           break;
         }
         case 'saveWish': {
@@ -412,6 +447,14 @@ export async function mutate(
             (await tx.wishTemplate.deleteMany({ where: { id, userId } })).count,
           );
           message = '祝福语已删除';
+          break;
+        }
+        case 'deleteWishRecord': {
+          const { id } = idInput.parse(input);
+          assertAffected(
+            (await tx.wishRecord.deleteMany({ where: { id, userId } })).count,
+          );
+          message = '祝福记录已删除';
           break;
         }
         case 'recordWish': {

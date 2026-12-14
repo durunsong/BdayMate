@@ -290,6 +290,7 @@ export function ConfirmDialog({
   onConfirm,
   pending,
   confirmLabel = '确认删除',
+  children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -298,6 +299,8 @@ export function ConfirmDialog({
   onConfirm: () => void | Promise<void>;
   pending?: boolean;
   confirmLabel?: string;
+  /** Extra choices that shape how the destructive action is applied. */
+  children?: ReactNode;
 }) {
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -308,6 +311,7 @@ export function ConfirmDialog({
           <AlertDialog.Description className="modal-description">
             {description}
           </AlertDialog.Description>
+          {children}
           <div className="form-actions">
             <AlertDialog.Cancel asChild>
               <Button variant="secondary" disabled={pending}>

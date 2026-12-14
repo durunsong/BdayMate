@@ -14,7 +14,6 @@ import {
   LogOut,
   Menu,
   Plus,
-  Search,
   Settings,
   Tags,
   Users,
@@ -28,6 +27,7 @@ import { authClient } from '@/lib/auth-client';
 import type { Workspace } from '@/lib/types';
 import { useNavigation } from '@/stores/navigation';
 import { NotificationsPanel } from '@/features/notifications';
+import { GlobalSearch } from '@/features/search';
 import { Avatar, Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-provider';
@@ -185,10 +185,7 @@ export function AppShell({
           </div>
           <div className="topbar-actions">
             <ThemeToggle />
-            <Link href="/contacts" className="header-search">
-              <Search size={17} />
-              <span>查找联系人</span>
-            </Link>
+            <GlobalSearch workspace={workspace} />
             <Dropdown.Root>
               <Dropdown.Trigger asChild>
                 <Button
