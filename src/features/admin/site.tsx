@@ -55,10 +55,8 @@ export function SiteSettingsPage({ site }: { site: SiteSettings }) {
               <TimeZoneField
                 id="site-default-timezone"
                 defaultValue={site.defaultTimeZone}
+                hint="新账户在保存自己的时区之前，生日日期与提醒时间按这个时区计算。"
               />
-              <p className="small muted" style={{ marginTop: -10 }}>
-                新账户在保存自己的时区之前，生日日期与提醒时间按这个时区计算。
-              </p>
             </div>
             <div className="form-actions">
               <Button type="submit" loading={pending}>

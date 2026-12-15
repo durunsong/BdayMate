@@ -156,6 +156,7 @@ export function AuthForm({
   const submitting = useRef(false);
   const [checking, setChecking] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [verifiedElsewhere, setVerifiedElsewhere] = useState(false);
   const [checkMessage, setCheckMessage] = useState('');
   const [cooldown, setCooldown] = useState(
     mode === 'verify' && email && !errorCode ? 60 : 0,
@@ -185,16 +186,42 @@ export function AuthForm({
       const result = await authClient.getSession();
       if (result.error) {
         setCheckMessage('暂时无法检查，请稍后重试。');
-      } else if (
-        result.data?.user.emailVerified &&
-        (!email || result.data.user.email.toLowerCase() === email.toLowerCase())
+        return;
+      }
+      const sessionUser = result.data?.user;
+      const target = (email || getValues('email') || '').trim();
+      if (
+        sessionUser?.emailVerified &&
+        (!target || sessionUser.email.toLowerCase() === target.toLowerCase())
       ) {
         setConfirmed(true);
-      } else {
+        return;
+      }
+      // The link may have been opened in another browser or on a phone, where
+      // this browser has no session at all; ask the server about the address.
+      if (!target) {
+        setCheckMessage('请先填写邮箱地址，再检查验证状态。');
+        return;
+      }
+      const response = await fetch('/api/verification-status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: target }),
+      });
+      if (response.status === 429) {
+        setCheckMessage('操作太频繁，请稍等一分钟后重试。');
+        return;
+      }
+      if (!response.ok) {
+        setCheckMessage('暂时无法检查，请稍后重试。');
+        return;
+      }
+      const status = (await response.json()) as { verified?: boolean };
+      if (status.verified) setVerifiedElsewhere(true);
+      else
         setCheckMessage(
           '还没有确认到验证结果。请先点击邮件里的「验证邮箱」；如果在其他浏览器完成，请返回登录。',
         );
-      }
     } catch {
       setCheckMessage('网络连接失败，请稍后再次检查。');
     } finally {
@@ -393,6 +420,26 @@ export function AuthForm({
         <Button asChild>
           <Link href="/dashboard">
             进入生日搭子
+            <ArrowRight size={16} />
+          </Link>
+        </Button>
+      </div>
+    );
+  // Verified in another browser or on a phone: this browser holds no session,
+  // so the account is reached by signing in rather than by a direct link.
+  if (mode === 'verify' && verifiedElsewhere)
+    return (
+      <div className="auth-form">
+        <div className="auth-mail-symbol auth-mail-confirmed">
+          <CheckCircle2 size={28} />
+        </div>
+        <h1>邮箱已验证</h1>
+        <p className="auth-subtitle">
+          这个邮箱已经完成验证。当前浏览器还没有登录，用这个邮箱登录即可进入生日搭子。
+        </p>
+        <Button asChild>
+          <Link href="/login">
+            前往登录
             <ArrowRight size={16} />
           </Link>
         </Button>

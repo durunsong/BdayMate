@@ -25,6 +25,7 @@ import {
   Textarea,
 } from '@/components/ui';
 import type { ContactDTO, Workspace } from '@/lib/types';
+import { timeZoneGroups } from '@/lib/time-zones';
 import { greetingPresets } from '@/lib/greeting-presets';
 import './greeting-editor.css';
 import { useAction } from '@/features/use-action';
@@ -36,37 +37,27 @@ import {
 export function TimeZoneField({
   defaultValue,
   id = 'timeZone',
+  hint = '生日日期和提醒时间都会按这个时区计算',
 }: {
   defaultValue: string;
   id?: string;
+  hint?: string;
 }) {
+  // A real select lists every zone at once; a datalist filtered its options by
+  // the current value, which left a single suggestion on screen.
   return (
-    <Field id={id} label="时区" hint="生日日期和提醒时间都会按这个时区计算">
-      <Input
-        id={id}
-        name="timeZone"
-        list={`${id}-options`}
-        required
-        defaultValue={defaultValue}
-        placeholder="Asia/Shanghai"
-      />
-      <datalist id={`${id}-options`}>
-        {[
-          'Asia/Shanghai',
-          'Asia/Hong_Kong',
-          'Asia/Tokyo',
-          'Asia/Singapore',
-          'America/Los_Angeles',
-          'America/New_York',
-          'Europe/London',
-          'Europe/Paris',
-          'Australia/Sydney',
-          'Pacific/Auckland',
-          'UTC',
-        ].map((zone) => (
-          <option key={zone} value={zone} />
+    <Field id={id} label="时区" hint={hint}>
+      <Select id={id} name="timeZone" required defaultValue={defaultValue}>
+        {timeZoneGroups(defaultValue).map((group) => (
+          <optgroup key={group.label} label={group.label}>
+            {group.zones.map((zone) => (
+              <option key={zone} value={zone}>
+                {zone}
+              </option>
+            ))}
+          </optgroup>
         ))}
-      </datalist>
+      </Select>
     </Field>
   );
 }
