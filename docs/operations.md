@@ -6,7 +6,7 @@ For Vercel, follow [the Vercel deployment guide](vercel.md). Cron supports authe
 
 1. Choose the deployment host, set public HTTPS origin, and configure provider SMTP. The current production deployment uses Vercel Hobby; runtime secrets belong in platform settings.
 2. Create a Neon backup/branch before applying migrations to any existing production database. `pnpm db:status` shows pending migrations; inspect SQL first.
-3. Run `pnpm db:migrate` once from a controlled release environment using DIRECT_URL. Never use `prisma migrate reset` against user data.
+3. Run `pnpm db:migrate` once from a controlled release environment using DIRECT_URL. Never use `prisma migrate reset` against user data. Migration 202612150001_admin_console must be applied before the release that introduces roles and the admin console: the new auth schema reads `role` on every session, so deploying first would break sign-in.
 4. Run all checks, then build with the correct NEXT_PUBLIC_APP_URL. Runtime BETTER_AUTH_URL must match the public origin. Do not expose .env files or test mail-capture services.
 5. Either run `pnpm build && pnpm start` with an external authenticated scheduler, or `docker compose up --build -d` behind an HTTPS reverse proxy. The compose Worker is a separate Node process that keeps running when all browsers are closed. It calls generate every five minutes and consume every minute, retries the next cycle if the app is temporarily unavailable.
 6. Verify test mail acceptance and real inbox receipt. Verify authentication verification/reset emails, one due reminder, failed delivery visibility and a subsequent successful retry. Inspect SMTP provider records if status is DELIVERY_UNCERTAIN.

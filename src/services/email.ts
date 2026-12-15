@@ -3,22 +3,27 @@ import nodemailer from 'nodemailer';
 import { render } from '@react-email/render';
 import { createElement } from 'react';
 import { BrandedEmail, type BrandedEmailProps } from '@/emails/branded';
-import { smtpConfig } from '@/lib/email-config';
+import { resolveSmtpConfig } from '@/lib/email-config';
 import { safeError } from '@/lib/errors';
 import { db } from '@/lib/db';
 import { relationships, type Relationship } from '@/lib/types';
 
 let transporter: ReturnType<typeof nodemailer.createTransport> | undefined;
 let transportKey = '';
-export function createTransporter() {
-  const config = smtpConfig();
+// Configuration is resolved per call so a change saved in the admin console
+// takes effect without a restart; the pooled transport is rebuilt only when it differs.
+async function openTransport() {
+  const config = await resolveSmtpConfig();
   const key = JSON.stringify(config);
   if (!transporter || key !== transportKey) {
     transporter?.close();
     transporter = nodemailer.createTransport(config);
     transportKey = key;
   }
-  return transporter;
+  return { transporter, config };
+}
+export async function createTransporter() {
+  return (await openTransport()).transporter;
 }
 export function closeTransporter() {
   transporter?.close();
@@ -26,7 +31,7 @@ export function closeTransporter() {
   transportKey = '';
 }
 export async function verifySMTPConnection() {
-  await createTransporter().verify();
+  await (await createTransporter()).verify();
   return true;
 }
 export type EmailInput = BrandedEmailProps & {
@@ -57,9 +62,10 @@ export async function sendEmail(
   const { userId, recipient, subject, template, queueId, messageId, ...props } =
     input;
   try {
+    const { transporter, config } = await openTransport();
     const html = await render(createElement(BrandedEmail, props));
-    const info = await createTransporter().sendMail({
-      from: smtpConfig().from,
+    const info = await transporter.sendMail({
+      from: config.from,
       to: recipient,
       subject,
       html,
@@ -212,13 +218,19 @@ export function sendBirthdayGreetingEmail(
   );
 }
 
-export async function sendTestEmail(user: { id: string; email: string }) {
+export async function sendTestEmail(
+  user: { id: string; email: string },
+  options: { recipient?: string } = {},
+) {
+  // Administrators may send the probe to an address they control; the log and
+  // rate limit always belong to the signed-in account that requested it.
+  const recipient = options.recipient?.trim() || user.email;
   const subject = 'BdayMate 测试邮件';
   // Persist before verify, so configuration/connection failures are visible and rate-limited.
   const log = await db.emailLog.create({
     data: {
       userId: user.id,
-      recipient: user.email,
+      recipient,
       template: 'SMTP_TEST',
       subject,
       status: 'PENDING',
@@ -229,7 +241,7 @@ export async function sendTestEmail(user: { id: string; email: string }) {
     const result = await sendEmail(
       {
         userId: user.id,
-        recipient: user.email,
+        recipient,
         template: 'SMTP_TEST',
         subject,
         heading: '邮件服务已连接',

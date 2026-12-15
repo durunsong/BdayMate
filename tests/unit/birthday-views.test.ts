@@ -37,6 +37,7 @@ const workspace = (contacts: ContactDTO[]): Workspace => ({
     name: '测试用户',
     email: 'owner@example.test',
     image: null,
+    role: 'user',
   },
   timeZone: 'Asia/Shanghai',
   contacts,

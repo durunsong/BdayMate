@@ -4,14 +4,18 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { performAction } from '@/app/actions';
 import type { ActionResult } from '@/lib/types';
-export function useAction() {
+
+type Perform = (name: string, input: unknown) => Promise<ActionResult>;
+
+/** Shared feedback for server actions; administrative pages pass their own gated entry. */
+export function useAction(perform: Perform = performAction) {
   const [pending, setPending] = useState(false);
   const router = useRouter();
   async function run(name: string, input: unknown): Promise<ActionResult> {
     if (pending) return { ok: false, message: '操作正在进行，请稍候' };
     setPending(true);
     try {
-      const result = await performAction(name, input);
+      const result = await perform(name, input);
       if (result.ok) {
         toast.success(result.message);
         router.refresh();

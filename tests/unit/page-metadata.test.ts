@@ -16,13 +16,33 @@ import * as RegisterPage from '../../src/app/(auth)/register/page';
 import * as VerifyEmailPage from '../../src/app/(auth)/verify-email/page';
 import * as ForgotPasswordPage from '../../src/app/(auth)/forgot-password/page';
 import * as ResetPasswordPage from '../../src/app/(auth)/reset-password/page';
+import * as AdminLayout from '../../src/app/admin/layout';
+import * as AdminOverviewPage from '../../src/app/admin/page';
+import * as AdminUsersPage from '../../src/app/admin/users/page';
+import * as AdminEmailPage from '../../src/app/admin/email/page';
+import * as AdminSitePage from '../../src/app/admin/site/page';
+import * as AdminQueuePage from '../../src/app/admin/queue/page';
+import * as AdminAuditPage from '../../src/app/admin/audit/page';
 
 // Page modules import the authenticated workspace; only static metadata is read here.
 vi.mock('@/lib/session', () => ({
   requireUser: vi.fn(),
+  requireAdmin: vi.fn(),
   currentUser: vi.fn(),
+  signedInHome: vi.fn(),
 }));
 vi.mock('@/services/domain', () => ({ getWorkspace: vi.fn() }));
+vi.mock('@/services/admin', () => ({
+  adminOverview: vi.fn(),
+  listUsers: vi.fn(),
+  getSmtpView: vi.fn(),
+  getSiteView: vi.fn(),
+  listQueueProblems: vi.fn(),
+  listAudit: vi.fn(),
+}));
+vi.mock('@/lib/platform-settings-store', () => ({
+  getSiteSettings: vi.fn(),
+}));
 
 test('every route names itself in the browser title instead of repeating the site name', () => {
   expect(RootLayout.metadata.title).toMatchObject({
@@ -42,12 +62,18 @@ test('every route names itself in the browser title instead of repeating the sit
     [VerifyEmailPage, '验证邮箱'],
     [ForgotPasswordPage, '找回密码'],
     [ResetPasswordPage, '重置密码'],
+    [AdminOverviewPage, '管理概览'],
+    [AdminUsersPage, '用户管理'],
+    [AdminEmailPage, '邮件配置'],
+    [AdminSitePage, '站点设置'],
+    [AdminQueuePage, '邮件队列'],
+    [AdminAuditPage, '审计日志'],
   ] as const;
   for (const [page, title] of titles) expect(page.metadata.title).toBe(title);
 });
 
 test('private and account pages stay out of search results while the homepage stays indexable', () => {
-  for (const layout of [ProtectedLayout, AuthLayout])
+  for (const layout of [ProtectedLayout, AuthLayout, AdminLayout])
     expect(layout.metadata.robots).toMatchObject({
       index: false,
       follow: false,
@@ -55,6 +81,9 @@ test('private and account pages stay out of search results while the homepage st
   // A layout title would drop the root template for every page below it.
   expect(AuthLayout.metadata.title).toBeUndefined();
   expect(ProtectedLayout.metadata.title).toBeUndefined();
+  expect(AdminLayout.metadata.title).toBeUndefined();
+  // Account data is always rendered from the live session, never from a cached shell.
+  expect(AdminLayout.dynamic).toBe('force-dynamic');
   const disallow = [robots.default().rules]
     .flat()
     .flatMap((rule) => rule.disallow ?? []);
@@ -67,6 +96,7 @@ test('private and account pages stay out of search results while the homepage st
     '/wishes',
     '/settings',
     '/api/',
+    '/admin',
   ])
     expect(disallow).toContain(path);
 });

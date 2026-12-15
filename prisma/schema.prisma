@@ -44,6 +44,10 @@ model User {
   email              String              @unique
   emailVerified      Boolean             @default(false)
   image              String?
+  role               String              @default("user")
+  banned             Boolean?            @default(false)
+  banReason          String?
+  banExpires         DateTime?
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   sessions           Session[]
@@ -62,15 +66,17 @@ model User {
 }
 
 model Session {
-  id        String   @id @default(cuid())
-  expiresAt DateTime
-  token     String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  ipAddress String?
-  userAgent String?
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String   @id @default(cuid())
+  expiresAt      DateTime
+  token          String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  userId         String
+  // Required by the Better Auth admin plugin schema; only set during impersonation, which stays disabled.
+  impersonatedBy String?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@map("bday_session")
@@ -328,4 +334,33 @@ model WishRecord {
 
   @@index([userId, contactId, sentAt])
   @@map("bday_wish_record")
+}
+
+/// Platform-level configuration edited in the admin console (SMTP, site, scheduler state).
+model PlatformSetting {
+  key         String   @id
+  value       Json
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("bday_platform_setting")
+}
+
+/// Append-only record of administrative changes. No foreign key on purpose:
+/// entries survive account deletion and keep the actor's email snapshot.
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  actorEmail String
+  action     String
+  targetType String?
+  targetId   String?
+  detail     Json
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@map("bday_admin_audit_log")
 }

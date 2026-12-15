@@ -34,7 +34,13 @@ const contact: ContactDTO = {
   reminderSetting: null,
 };
 const workspace: Workspace = {
-  user: { id: 'owner', name: '阿明', email: 'owner@example.test', image: null },
+  user: {
+    id: 'owner',
+    name: '阿明',
+    email: 'owner@example.test',
+    image: null,
+    role: 'user',
+  },
   timeZone: 'Asia/Shanghai',
   preference: { emailEnabled: false, daysBefore: [0], sendTime: '09:00' },
   contacts: [],

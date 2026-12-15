@@ -4,6 +4,8 @@ import { formatInTimeZone } from 'date-fns-tz';
 import type { Prisma } from '@/generated/prisma/client';
 import { db, type TransactionClient } from '@/lib/db';
 import { DomainError, safeError } from '@/lib/errors';
+import { getSiteSettings } from '@/lib/platform-settings-store';
+import { MAX_DELIVERY_ATTEMPTS } from '@/lib/queue-rules';
 import {
   BirthdayService,
   addDaysToDate,
@@ -13,10 +15,12 @@ import {
 import {
   sendBirthdayReminderEmail,
   sendBirthdayGreetingEmail,
+  sendTestEmail,
   type BirthdayEmail,
   type BirthdayGreetingEmail,
 } from './email';
 import { z } from 'zod';
+import { queueResetEligibility } from '@/lib/queue-rules';
 
 /** Repeated wall times use the earlier instant; gaps advance by the gap length. */
 export function reminderInstant(
@@ -57,7 +61,7 @@ export function reminderInstant(
   return next[0].instant;
 }
 
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = MAX_DELIVERY_ATTEMPTS;
 const CANCELLED = 'CANCELLED: 提醒配置已变更或生日已过期';
 const UNCERTAIN =
   'DELIVERY_UNCERTAIN: SMTP 可能已接受邮件，请核实投递记录；为避免重复，系统不会自动重发';
@@ -103,10 +107,12 @@ export async function lockUser(
 function planReminders(
   user: ReminderUser,
   now: Date,
+  // Accounts without a saved profile follow the site default from the admin console.
+  fallbackTimeZone = 'Asia/Shanghai',
 ): Map<string, PlannedReminder> {
   const plans = new Map<string, PlannedReminder>();
   if (!user.emailVerified) return plans;
-  const timeZone = user.profile?.timeZone || 'Asia/Shanghai';
+  const timeZone = user.profile?.timeZone || fallbackTimeZone;
   const today = localDate(now, timeZone);
   const lastSendDate = addDaysToDate(today, 45);
   for (const contact of user.contacts) {
@@ -209,13 +215,14 @@ export async function syncUserReminders(
   tx: TransactionClient,
   userId: string,
   now = new Date(),
+  fallbackTimeZone = 'Asia/Shanghai',
 ): Promise<number> {
   const user = await tx.user.findUnique({
     where: { id: userId },
     include: userInclude,
   });
   if (!user) return 0;
-  const plans = planReminders(user, now);
+  const plans = planReminders(user, now, fallbackTimeZone);
   const existing = await tx.emailQueue.findMany({
     where: { userId, template: { in: birthdayTemplates } },
   });
@@ -288,7 +295,7 @@ export async function syncUserReminders(
       "scheduledAt" = v."scheduledAt", status = v.status::"EmailStatus", "lastError" = v."lastError", "updatedAt" = NOW()
     FROM jsonb_to_recordset(${JSON.stringify(updates)}::jsonb) AS v(id text, recipient text, subject text, payload jsonb, "scheduledAt" timestamp, status text, "lastError" text)
     WHERE q.id = v.id AND q."userId" = ${userId} AND q.status IN ('PENDING', 'FAILED')`;
-  const today = localDate(now, user.profile?.timeZone || 'Asia/Shanghai');
+  const today = localDate(now, user.profile?.timeZone || fallbackTimeZone);
   const additions = [...plans.values()].filter(
     (plan) => !known.has(plan.dedupeKey) && plan.payload.sendDate >= today,
   );
@@ -304,6 +311,7 @@ export async function generateReminders(
   options: { userId?: string; now?: Date } = {},
 ): Promise<{ generated: number; users: number }> {
   const now = options.now ?? new Date();
+  const fallbackTimeZone = (await getSiteSettings()).defaultTimeZone;
   const users = await db.user.findMany({
     where: {
       ...(options.userId ? { id: options.userId } : {}),
@@ -316,7 +324,7 @@ export async function generateReminders(
     generated += await db.$transaction(
       async (tx) => {
         await lockUser(tx, user.id);
-        return syncUserReminders(tx, user.id, now);
+        return syncUserReminders(tx, user.id, now, fallbackTimeZone);
       },
       { maxWait: 10_000, timeout: 30_000 },
     );
@@ -462,7 +470,9 @@ async function deliverClaim(
       // Read after lock acquisition and database reads: another send or lock
       // wait can cross the account's midnight while this batch is running.
       const now = clock();
-      const planned = user && planReminders(user, now).get(job.dedupeKey);
+      const fallbackTimeZone = (await getSiteSettings()).defaultTimeZone;
+      const planned =
+        user && planReminders(user, now, fallbackTimeZone).get(job.dedupeKey);
       const claimedWhere = {
         id: claim.id,
         userId: claim.userId,
@@ -498,7 +508,7 @@ async function deliverClaim(
         });
         return 'skipped';
       }
-      const today = localDate(now, user.profile?.timeZone || 'Asia/Shanghai');
+      const today = localDate(now, user.profile?.timeZone || fallbackTimeZone);
       const daysBefore =
         (Date.parse(planned.payload.birthdayDate) - Date.parse(today)) /
         86_400_000;
@@ -633,7 +643,9 @@ export async function retryFailedEmail(
         where: { id: userId },
         include: userInclude,
       });
-      const planned = user && planReminders(user, now).get(job.dedupeKey);
+      const fallbackTimeZone = (await getSiteSettings()).defaultTimeZone;
+      const planned =
+        user && planReminders(user, now, fallbackTimeZone).get(job.dedupeKey);
       if (!planned)
         throw new DomainError('提醒已失效，请检查账户、联系人和提醒设置');
       await tx.emailQueue.updateMany({
@@ -653,5 +665,77 @@ export async function retryFailedEmail(
       });
     },
     { maxWait: 10_000, timeout: 30_000 },
+  );
+}
+
+/**
+ * Administrative reset of a job the engine gave up on. The caller holds the
+ * user lock, has already verified eligibility and writes the audit entry.
+ * The plan is recomputed first: a reminder whose send day has passed stays
+ * cancelled, so a reset never turns into a backfill.
+ */
+export async function resetEmailJob(
+  tx: TransactionClient,
+  jobId: string,
+  now = new Date(),
+  fallbackTimeZone = 'Asia/Shanghai',
+): Promise<{ outcome: 'reset' | 'expired'; previousError: string | null }> {
+  const job = await tx.emailQueue.findUnique({ where: { id: jobId } });
+  if (!job) throw new DomainError('邮件任务不存在', 404);
+  const eligibility = queueResetEligibility(job);
+  if (!eligibility.allowed)
+    throw new DomainError(eligibility.reason || '该任务不能重置');
+  const user = await tx.user.findUnique({
+    where: { id: job.userId },
+    include: userInclude,
+  });
+  const planned =
+    user && planReminders(user, now, fallbackTimeZone).get(job.dedupeKey);
+  if (!planned) {
+    await tx.emailQueue.updateMany({
+      where: { id: job.id, status: 'FAILED' },
+      data: { lastError: CANCELLED, lockedAt: null, lockToken: null },
+    });
+    return { outcome: 'expired', previousError: job.lastError };
+  }
+  await tx.emailQueue.updateMany({
+    where: { id: job.id, status: 'FAILED' },
+    data: {
+      status: 'PENDING',
+      lastError: null,
+      attemptCount: 0,
+      scheduledAt: new Date(
+        Math.max(now.getTime(), planned.scheduledAt.getTime()),
+      ),
+      recipient: planned.recipient,
+      subject: planned.subject,
+      payload: planned.payload,
+      lockedAt: null,
+      lockToken: null,
+    },
+  });
+  return { outcome: 'reset', previousError: job.lastError };
+}
+
+/** One probe mail per account per minute, recorded before any network attempt. */
+export async function sendRateLimitedTestEmail(
+  user: { id: string; email: string },
+  options: { recipient?: string } = {},
+) {
+  return db.$transaction(
+    async (tx) => {
+      await lockUser(tx, user.id);
+      const recent = await tx.emailLog.count({
+        where: {
+          userId: user.id,
+          template: 'SMTP_TEST',
+          createdAt: { gte: new Date(Date.now() - 60000) },
+        },
+      });
+      if (recent) throw new DomainError('请等待一分钟再发送测试邮件', 429);
+      await sendTestEmail(user, options);
+      return { message: 'SMTP 服务已接受测试邮件，请检查收件箱' };
+    },
+    { timeout: 45000, maxWait: 10000 },
   );
 }

@@ -21,11 +21,13 @@ import {
   syncUserReminders,
   generateReminders,
   retryFailedEmail,
+  sendRateLimitedTestEmail,
 } from './reminders';
 import { smtpConfigured } from '@/lib/email-config';
-import { sendTestEmail } from './email';
+import { getSiteSettings } from '@/lib/platform-settings-store';
 import { contactsFromCsv, contactsToCsv } from './contact-csv';
 import type { Workspace, ContactDTO, TagDTO } from '@/lib/types';
+import type { Role } from '@/lib/roles';
 
 const idInput = z.object({ id: idSchema });
 async function ownedContact(tx: TransactionClient, userId: string, id: string) {
@@ -36,10 +38,17 @@ async function ownedContact(tx: TransactionClient, userId: string, id: string) {
 async function verifiedUser(userId: string) {
   const user = await db.user.findFirst({
     where: { id: userId, emailVerified: true },
-    select: { id: true, name: true, email: true, image: true },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      image: true,
+      role: true,
+    },
   });
   if (!user) throw new DomainError('请先登录并验证邮箱', 401);
-  return user;
+  // Only the two application roles are ever written; anything else behaves as a member.
+  return { ...user, role: user.role as Role };
 }
 function assertAffected(count: number) {
   if (!count) throw new DomainError('记录不存在或无权访问', 404);
@@ -58,6 +67,8 @@ async function readWorkspace(userId: string): Promise<Workspace> {
     queue,
     emailLogs,
     wishRecords,
+    site,
+    configured,
   ] = await Promise.all([
     db.profile.findUnique({ where: { userId } }),
     db.reminderPreference.findUnique({ where: { userId } }),
@@ -96,8 +107,10 @@ async function readWorkspace(userId: string): Promise<Workspace> {
       orderBy: { createdAt: 'desc' },
     }),
     db.wishRecord.findMany({ where: { userId }, orderBy: { sentAt: 'desc' } }),
+    getSiteSettings(),
+    smtpConfigured(),
   ]);
-  const timeZone = profile?.timeZone || 'Asia/Shanghai';
+  const timeZone = profile?.timeZone || site.defaultTimeZone;
   const tagDtos: TagDTO[] = tags.map((t) => ({
     id: t.id,
     name: t.name,
@@ -221,7 +234,7 @@ async function readWorkspace(userId: string): Promise<Workspace> {
       content: w.content,
       sentAt: w.sentAt.toISOString(),
     })),
-    smtpConfigured: smtpConfigured(),
+    smtpConfigured: configured,
   };
 }
 
@@ -233,6 +246,8 @@ export async function mutate(
   input: unknown,
 ): Promise<{ message: string; data?: unknown }> {
   const user = await verifiedUser(userId);
+  // Read outside the transaction: reminder rebuilds need the site default for accounts without a profile.
+  const fallbackTimeZone = (await getSiteSettings()).defaultTimeZone;
   if (name === 'generateReminders') {
     const result = await generateReminders({ userId });
     return { message: `已生成 ${result.generated} 个提醒任务`, data: result };
@@ -242,24 +257,7 @@ export async function mutate(
     await retryFailedEmail(userId, id);
     return { message: '邮件已重新加入队列' };
   }
-  if (name === 'testSmtp') {
-    return db.$transaction(
-      async (tx) => {
-        await lockUser(tx, userId);
-        const recent = await tx.emailLog.count({
-          where: {
-            userId,
-            template: 'SMTP_TEST',
-            createdAt: { gte: new Date(Date.now() - 60000) },
-          },
-        });
-        if (recent) throw new DomainError('请等待一分钟再发送测试邮件', 429);
-        await sendTestEmail(user);
-        return { message: 'SMTP 服务已接受测试邮件，请检查账户邮箱' };
-      },
-      { timeout: 45000, maxWait: 10000 },
-    );
-  }
+  if (name === 'testSmtp') return sendRateLimitedTestEmail(user);
   return db.$transaction(
     async (tx) => {
       await lockUser(tx, userId);
@@ -695,7 +693,8 @@ export async function mutate(
         default:
           throw new DomainError('不支持的操作', 400);
       }
-      if (rebuild) await syncUserReminders(tx, userId);
+      if (rebuild)
+        await syncUserReminders(tx, userId, new Date(), fallbackTimeZone);
       return { message, data };
     },
     { timeout: 60000, maxWait: 15000 },

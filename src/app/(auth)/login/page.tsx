@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
 import { AuthForm } from '@/features/auth';
-import { currentUser } from '@/lib/session';
+import { signedInHome } from '@/lib/session';
+import { getSiteSettings } from '@/lib/platform-settings-store';
 import { redirect } from 'next/navigation';
 export const metadata: Metadata = { title: '登录' };
 export default async function LoginPage() {
-  if (await currentUser()) redirect('/dashboard');
-  return <AuthForm mode="login" />;
+  const home = await signedInHome();
+  if (home) redirect(home);
+  const site = await getSiteSettings();
+  return <AuthForm mode="login" registrationOpen={site.allowRegistration} />;
 }

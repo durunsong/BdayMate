@@ -31,6 +31,7 @@ function workspaceWith(count: number, read = false): Workspace {
       name: '阿明',
       email: 'owner@example.test',
       image: null,
+      role: 'user',
     },
     timeZone: 'Asia/Shanghai',
     preference: { emailEnabled: true, daysBefore: [0], sendTime: '09:00' },

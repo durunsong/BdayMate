@@ -1,5 +1,4 @@
 import type { ContactDTO, Workspace } from '@/lib/types';
-
 export function contact(
   id: string,
   name: string,
@@ -42,6 +41,7 @@ export function workspace(patch: Partial<Workspace> = {}): Workspace {
       name: '阿明',
       email: 'owner@example.test',
       image: null,
+      role: 'user',
     },
     timeZone: 'Asia/Shanghai',
     preference: { emailEnabled: true, daysBefore: [0], sendTime: '09:00' },

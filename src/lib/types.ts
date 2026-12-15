@@ -1,3 +1,5 @@
+import type { Role } from './roles';
+
 export const relationships = {
   FAMILY: '家人',
   FRIEND: '朋友',
@@ -62,7 +64,13 @@ export type GiftDTO = {
   status: 'IDEA' | 'PLANNED' | 'PURCHASED' | 'GIVEN';
 };
 export type Workspace = {
-  user: { id: string; name: string; email: string; image: string | null };
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    image: string | null;
+    role: Role;
+  };
   timeZone: string;
   preference: { emailEnabled: boolean; daysBefore: number[]; sendTime: string };
   contacts: ContactDTO[];

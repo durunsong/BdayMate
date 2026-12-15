@@ -1,13 +1,32 @@
 import { z } from 'zod';
 import { DomainError } from './errors';
-export function smtpConfig() {
-  const host = process.env.SMTP_HOST || '';
-  const from = process.env.SMTP_FROM || '';
-  const port = Number(process.env.SMTP_PORT || 465);
-  const secure = process.env.SMTP_SECURE !== 'false';
+import { decryptSecret, SecretBoxError } from './secret-box';
+import {
+  settingKeys,
+  smtpSecretSchema,
+  smtpSettingsSchema,
+} from './platform-settings';
+import { readSetting } from './platform-settings-store';
+
+export type SmtpInput = {
+  host: string;
+  port: number;
+  secure: boolean;
+  user?: string;
+  pass?: string;
+  from: string;
+  fromName?: string;
+};
+
+/** Applies the delivery rules to explicit values; shared by the admin console and the environment fallback. */
+export function buildSmtpConfig(input: SmtpInput) {
+  const host = input.host.trim();
+  const from = input.from.trim();
+  const port = input.port;
+  const secure = input.secure;
   const local = ['localhost', '127.0.0.1', '::1'].includes(host);
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
+  const user = input.user || undefined;
+  const pass = input.pass || undefined;
   if (
     !host ||
     host === 'xxxx' ||
@@ -31,14 +50,78 @@ export function smtpConfig() {
     socketTimeout: 20000,
     pool: true as const,
     maxConnections: 3,
-    from: { name: process.env.SMTP_FROM_NAME || 'BdayMate', address: from },
+    from: { name: input.fromName?.trim() || 'BdayMate', address: from },
   };
 }
-export function smtpConfigured() {
+export type SmtpTransportConfig = ReturnType<typeof buildSmtpConfig>;
+
+export function envSmtpInput(): SmtpInput {
+  return {
+    host: process.env.SMTP_HOST || '',
+    port: Number(process.env.SMTP_PORT || 465),
+    secure: process.env.SMTP_SECURE !== 'false',
+    user: process.env.SMTP_USER || undefined,
+    pass: process.env.SMTP_PASS || undefined,
+    from: process.env.SMTP_FROM || '',
+    fromName: process.env.SMTP_FROM_NAME || undefined,
+  };
+}
+
+/** Environment-only configuration; the fallback when the admin console has no record. */
+export function smtpConfig(): SmtpTransportConfig {
+  return buildSmtpConfig(envSmtpInput());
+}
+
+/** The record saved in the admin console, or null when none exists. */
+export async function smtpConfigFromSettings(): Promise<SmtpTransportConfig | null> {
+  const [smtp, secret] = await Promise.all([
+    readSetting(settingKeys.smtp, smtpSettingsSchema),
+    readSetting(settingKeys.smtpSecret, smtpSecretSchema),
+  ]);
+  if (!smtp) return null;
+  let pass: string | undefined;
+  if (secret) {
+    try {
+      pass = decryptSecret(secret.encrypted);
+    } catch (error) {
+      if (error instanceof SecretBoxError)
+        throw new DomainError('邮件密码无法解密，请在管理后台重新填写', 503);
+      throw error;
+    }
+  }
+  return buildSmtpConfig({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.secure,
+    user: smtp.user ?? undefined,
+    pass,
+    from: smtp.from,
+    fromName: smtp.fromName,
+  });
+}
+
+/** Database record first, environment variables second. */
+export async function resolveSmtpConfig(): Promise<SmtpTransportConfig> {
+  return (await smtpConfigFromSettings()) ?? smtpConfig();
+}
+
+export async function smtpConfigured(): Promise<boolean> {
   try {
-    smtpConfig();
+    await resolveSmtpConfig();
     return true;
   } catch {
     return false;
+  }
+}
+
+export type SmtpSource = 'database' | 'environment' | 'none';
+export async function smtpSource(): Promise<SmtpSource> {
+  if (await readSetting(settingKeys.smtp, smtpSettingsSchema))
+    return 'database';
+  try {
+    smtpConfig();
+    return 'environment';
+  } catch {
+    return 'none';
   }
 }

@@ -1,0 +1,130 @@
+/* Admin console: same shell as the member app, with a denser operations layout. */
+.admin-main {
+  max-width: 1240px;
+}
+.admin-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px;
+  margin-bottom: 26px;
+}
+.admin-stats .stat-card {
+  padding: 17px 19px 15px;
+}
+.admin-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.admin-stat .stat-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.admin-stat .stat-number {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.admin-stat .stat-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.admin-grid > .panel {
+  min-width: 0;
+}
+.admin-kv {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 18px;
+  font-size: 12px;
+  margin: 0;
+}
+.admin-kv dt {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.admin-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+.admin-cell-main {
+  font-weight: 550;
+}
+.admin-cell-sub {
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.admin-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.admin-row-actions .button {
+  white-space: nowrap;
+}
+.admin-error {
+  color: var(--danger);
+  background: var(--danger-soft);
+  padding: 7px 10px;
+  border-radius: 6px;
+  margin-top: 6px;
+  font-size: 11px;
+  max-width: 360px;
+  overflow-wrap: anywhere;
+}
+.admin-search {
+  display: flex;
+  flex: 1 1 260px;
+  gap: 8px;
+  min-width: 0;
+}
+.admin-search .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.admin-summary {
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  max-width: 420px;
+}
+.admin-audit-list {
+  display: flex;
+  flex-direction: column;
+}
+.admin-audit-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  align-items: baseline;
+}
+.admin-audit-row:first-child {
+  border-top: 0;
+}
+.admin-audit-row time {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .admin-grid {
+    grid-template-columns: 1fr;
+  }
+}

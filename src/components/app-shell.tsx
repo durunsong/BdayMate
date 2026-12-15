@@ -15,6 +15,7 @@ import {
   Menu,
   Plus,
   Settings,
+  ShieldCheck,
   Tags,
   Users,
   X,
@@ -25,6 +26,7 @@ import { toast } from 'sonner';
 import { useState, type ReactNode } from 'react';
 import { authClient } from '@/lib/auth-client';
 import type { Workspace } from '@/lib/types';
+import { isAdmin } from '@/lib/roles';
 import { useNavigation } from '@/stores/navigation';
 import { NotificationsPanel } from '@/features/notifications';
 import { GlobalSearch } from '@/features/search';
@@ -61,7 +63,13 @@ export function Brand({ href = '/dashboard' }: { href?: string }) {
     </Link>
   );
 }
-function Navigation({ onNavigate }: { onNavigate?: () => void }) {
+function Navigation({
+  onNavigate,
+  admin = false,
+}: {
+  onNavigate?: () => void;
+  admin?: boolean;
+}) {
   const path = usePathname();
   return (
     <>
@@ -105,6 +113,12 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
           <Settings size={19} />
           个人设置
         </Link>
+        {admin && (
+          <Link href="/admin" className="nav-link" onClick={onNavigate}>
+            <ShieldCheck size={19} />
+            管理后台
+          </Link>
+        )}
         <span className="sidebar-footer">Never Miss a Special Day.</span>
       </div>
     </>
@@ -122,6 +136,7 @@ export function AppShell({
   const path = usePathname();
   const router = useRouter();
   const unread = workspace.notifications.filter((n) => !n.readAt).length;
+  const admin = isAdmin(workspace.user.role);
   const current =
     navigation.find((n) => path.startsWith(n.href))?.label ?? '个人设置';
   async function signOut() {
@@ -146,7 +161,7 @@ export function AppShell({
         跳转到内容
       </a>
       <aside className="sidebar">
-        <Navigation />
+        <Navigation admin={admin} />
       </aside>
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Portal>
@@ -162,7 +177,7 @@ export function AppShell({
             >
               <X size={20} />
             </Dialog.Close>
-            <Navigation onNavigate={() => setOpen(false)} />
+            <Navigation admin={admin} onNavigate={() => setOpen(false)} />
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>

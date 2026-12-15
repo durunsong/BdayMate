@@ -22,6 +22,7 @@ import { toast } from 'sonner';
 import { Brand } from '@/components/app-shell';
 import { Button, Field, FormMessage, Input } from '@/components/ui';
 import { authClient } from '@/lib/auth-client';
+import { homePathFor } from '@/lib/roles';
 import { ThemeToggle } from '@/components/theme-provider';
 import './auth.css';
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset' | 'verify';
@@ -74,6 +75,8 @@ export function authErrorMessage(error: {
     OTP_EXPIRED: '验证码已过期，请重新发送。',
     TOO_MANY_ATTEMPTS: '验证码尝试次数已用完，请重新发送。',
     OTP_DELIVERY_FAILED: '验证码发送失败，请稍后重试。',
+    REGISTRATION_CLOSED: '暂未开放注册，请稍后再来。',
+    BANNED_USER: '该账户已被暂停使用，如有疑问请联系支持。',
   };
   return error.code && errors[error.code]
     ? errors[error.code]
@@ -135,12 +138,14 @@ export function AuthForm({
   token = '',
   verified = false,
   errorCode = '',
+  registrationOpen = true,
 }: {
   mode: AuthMode;
   email?: string;
   token?: string;
   verified?: boolean;
   errorCode?: string;
+  registrationOpen?: boolean;
 }) {
   const [loginMethod, setLoginMethod] = useState<'password' | 'otp'>(
     'password',
@@ -304,7 +309,9 @@ export function AuthForm({
             );
           return;
         }
-        router.push('/dashboard');
+        // One entry for both systems: the session's role decides where to go.
+        const session = await authClient.getSession();
+        router.push(homePathFor(session.data?.user.role));
         router.refresh();
       } else if (mode === 'register') {
         const result = await authClient.signUp.email({
@@ -642,11 +649,11 @@ export function AuthForm({
           邮箱填错了？<Link href="/register">返回修改邮箱</Link>
         </p>
       )}
-      {mode === 'login' ? (
+      {mode === 'login' && registrationOpen ? (
         <p className="auth-alternative">
           还没有账户？<Link href="/register">创建一个</Link>
         </p>
-      ) : mode === 'register' ? (
+      ) : mode === 'login' ? null : mode === 'register' ? (
         <p className="auth-alternative">
           已经有账户了？<Link href="/login">登录</Link>
         </p>

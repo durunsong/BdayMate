@@ -4,18 +4,51 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { nextCookies } from 'better-auth/next-js';
 import { emailOTP } from 'better-auth/plugins';
+import { admin } from 'better-auth/plugins/admin';
+import { createAccessControl } from 'better-auth/plugins/access';
 import { db } from './db';
+import { getSiteSettings } from './platform-settings-store';
 import {
   sendVerificationEmail,
   sendPasswordResetEmail,
   sendEmail,
 } from '@/services/email';
+
+// Least privilege for the admin console: list accounts, change roles, ban or
+// unban, and revoke sessions. Impersonation, creating or deleting users,
+// setting passwords and editing accounts stay disabled.
+const access = createAccessControl({
+  user: ['list', 'set-role', 'ban'],
+  session: ['list', 'revoke'],
+});
+const adminPlugin = admin({
+  ac: access,
+  roles: {
+    user: access.newRole({}),
+    admin: access.newRole({
+      user: ['list', 'set-role', 'ban'],
+      session: ['list', 'revoke'],
+    }),
+  },
+  defaultRole: 'user',
+  adminRoles: ['admin'],
+  bannedUserMessage: '该账户已被暂停使用，如有疑问请联系支持。',
+});
 export const auth = betterAuth({
   database: prismaAdapter(db, { provider: 'postgresql' }),
   baseURL: process.env.BETTER_AUTH_URL,
   secret: process.env.BETTER_AUTH_SECRET,
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      // Registration is switched in the admin console; the API refuses even if the page is bypassed.
+      if (ctx.path === '/sign-up/email') {
+        const site = await getSiteSettings();
+        if (!site.allowRegistration)
+          throw new APIError('FORBIDDEN', {
+            code: 'REGISTRATION_CLOSED',
+            message: '暂未开放注册',
+          });
+      }
       // Only login uses OTP; keep verification and password reset on their existing flows.
       if (
         (ctx.path.startsWith('/email-otp/') &&
@@ -143,6 +176,7 @@ export const auth = betterAuth({
       },
     }),
     nextCookies(),
+    adminPlugin,
   ],
   logger: {
     level: 'error',

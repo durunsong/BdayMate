@@ -19,6 +19,7 @@ import {
 import { Brand } from '@/components/app-shell';
 import { Button } from '@/components/ui';
 import { ThemeToggle } from '@/components/theme-provider';
+import { adminHome } from '@/lib/roles';
 import './landing.css';
 
 function BirthdayScene() {
@@ -262,10 +263,25 @@ function CelebrationDrawing() {
   );
 }
 
-export function Landing({ signedIn }: { signedIn: boolean }) {
+export function Landing({
+  home,
+  registrationOpen = true,
+}: {
+  /** Where the signed-in account belongs; null for visitors. */
+  home: string | null;
+  registrationOpen?: boolean;
+}) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
-  const destination = signedIn ? '/dashboard' : '/register';
+  const signedIn = home !== null;
+  const administrator = home === adminHome;
+  // Visitors without an open registration are offered the sign-in entry instead.
+  const destination = home ?? (registrationOpen ? '/register' : '/login');
+  const entryLabel = administrator
+    ? '管理后台'
+    : signedIn
+      ? '进入工作台'
+      : '登录';
 
   useEffect(() => {
     const root = rootRef.current;
@@ -304,11 +320,8 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
         </nav>
         <div className="landing-header-actions">
           <ThemeToggle />
-          <Link
-            className="landing-login"
-            href={signedIn ? '/dashboard' : '/login'}
-          >
-            {signedIn ? '进入工作台' : '登录'}
+          <Link className="landing-login" href={home ?? '/login'}>
+            {entryLabel}
             <ArrowRight size={16} />
           </Link>
         </div>
@@ -341,7 +354,13 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
             <div className="landing-hero-actions">
               <Button asChild className="landing-primary-cta">
                 <Link href={destination}>
-                  {signedIn ? '回到我的生日日历' : '开始记住重要的人'}
+                  {administrator
+                    ? '进入管理后台'
+                    : signedIn
+                      ? '回到我的生日日历'
+                      : registrationOpen
+                        ? '开始记住重要的人'
+                        : '登录生日搭子'}
                   <ArrowRight size={19} />
                 </Link>
               </Button>
@@ -462,7 +481,13 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
           <p>先写下一个名字。剩下的，和生日搭子一起慢慢准备。</p>
           <Button asChild className="landing-primary-cta">
             <Link href={destination}>
-              {signedIn ? '打开我的工作台' : '创建我的生日簿'}
+              {administrator
+                ? '打开管理后台'
+                : signedIn
+                  ? '打开我的工作台'
+                  : registrationOpen
+                    ? '创建我的生日簿'
+                    : '登录生日搭子'}
               <ArrowRight size={19} />
             </Link>
           </Button>

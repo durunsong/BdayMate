@@ -23,6 +23,8 @@
     "db:status": "prisma migrate status",
     "cron:generate": "tsx scripts/cron.ts generate-reminders",
     "cron:process": "tsx scripts/cron.ts process-email-queue",
+    "admin:grant": "tsx scripts/admin-role.ts admin",
+    "admin:revoke": "tsx scripts/admin-role.ts user",
     "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {
