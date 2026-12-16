@@ -1,7 +1,7 @@
 import { test, expect, registerAndVerify } from './fixtures';
 import { localDate } from '../../src/services/birthday';
 
-test('a calendar day starts a new solar birthday on that date', async ({
+test('a calendar day adds a new solar birthday in place, with the full form one click away', async ({
   page,
   account,
 }) => {
@@ -9,15 +9,45 @@ test('a calendar day starts a new solar birthday on that date', async ({
   await page.goto('/calendar');
   await expect(page).toHaveTitle('生日日历 · BdayMate');
   const today = localDate(new Date(), 'Asia/Shanghai');
-  await page
-    .getByRole('button', { name: `${today}，0 位生日`, exact: true })
-    .click();
+  const monthDay = `${Number(today.slice(5, 7))}月${Number(today.slice(8, 10))}日`;
+  // Every cell names its solar date, weekday, lunar date and birthday count.
+  const day = page.getByRole('button', {
+    name: new RegExp(`^${today}，星期[一二三四五六日]，农历.+，0 位生日$`),
+  });
+  await expect(day).toHaveAttribute('aria-label', new RegExp('农历'));
+  await day.click();
   const dialog = page.getByRole('dialog', {
-    name: `${Number(today.slice(5, 7))}月${Number(today.slice(8))}日的生日`,
+    name: `${monthDay}的生日`,
     exact: true,
   });
   await expect(dialog.getByText('这一天还没有记录生日')).toBeVisible();
-  await dialog.getByRole('link', { name: '在这天记一个生日' }).click();
+  await expect(dialog.getByText('距离今天').locator('..')).toContainText(
+    /就是今天/,
+  );
+  // The lunar year of the day is shown as ganzhi plus zodiac.
+  await expect(
+    dialog.getByText(
+      /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥][鼠牛虎兔龙蛇马羊猴鸡狗猪]年 · /,
+    ),
+  ).toBeVisible();
+  await dialog.getByRole('button', { name: '在这天记一个生日' }).click();
+  const quickAdd = page.getByRole('dialog', {
+    name: `在${monthDay}记生日`,
+    exact: true,
+  });
+  await quickAdd.getByRole('button', { name: '保存生日', exact: true }).click();
+  await expect(quickAdd.getByText('请输入姓名')).toBeVisible();
+  await quickAdd.getByLabel('姓名', { exact: true }).fill('日历快捷添加');
+  await expect(
+    quickAdd.getByRole('radio', { name: `公历 ${monthDay}`, exact: true }),
+  ).toHaveAttribute('aria-checked', 'true');
+  await quickAdd.getByRole('button', { name: '保存生日', exact: true }).click();
+  // The birthday is saved without leaving the calendar.
+  await expect(page).toHaveURL(/\/calendar$/);
+  await expect(dialog.getByText('日历快捷添加')).toBeVisible();
+
+  // The full form stays one click away, with the day already filled in.
+  await dialog.getByRole('link', { name: '去完整表单填写' }).click();
   await expect(page).toHaveURL(`/contacts/new?date=${today}`);
   await expect(page).toHaveTitle('添加联系人 · BdayMate');
   await expect(page.getByLabel('月份 *', { exact: true })).toHaveValue(
@@ -26,10 +56,7 @@ test('a calendar day starts a new solar birthday on that date', async ({
   await expect(page.getByLabel('日期 *', { exact: true })).toHaveValue(
     String(Number(today.slice(8, 10))),
   );
-  await page.getByLabel('姓名 *', { exact: true }).fill('日历快捷添加');
-  await page.getByRole('button', { name: '保存联系人', exact: true }).click();
-  await expect(page).toHaveURL(/\/contacts$/);
-  await expect(page).toHaveTitle('联系人 · BdayMate');
+  await page.goto('/contacts');
   const row = page.getByRole('row').filter({ hasText: '日历快捷添加' });
   await expect(row.getByText('今天生日', { exact: true })).toBeVisible();
 

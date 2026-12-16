@@ -110,3 +110,103 @@ export function lunarFromSolar(date: string): LunarDate {
     isLeapMonth: lunar.getMonth() < 0,
   };
 }
+
+/** What the calendar shows for one civil day. */
+export type LunarDayInfo = {
+  lunar: LunarDate;
+  /** Such as 正月初五 or 闰六月十五. */
+  lunarDateLabel: string;
+  /** Shown under the solar day: a festival, else a solar term, else the lunar date. */
+  label: string;
+  kind: 'festival' | 'solar-term' | 'month' | 'day';
+  festival: string | null;
+  solarTerm: string | null;
+  /** A short list of well known solar festivals; minor observances are left out. */
+  solarFestivals: string[];
+  yearGanZhi: string;
+  zodiac: string;
+  monthGanZhi: string;
+  dayGanZhi: string;
+};
+
+// Solar festivals worth a mark on a birthday calendar. The library also lists
+// many awareness days, which would crowd the cell.
+const solarFestivalNames = new Set([
+  '元旦节',
+  '情人节',
+  '妇女节',
+  '愚人节',
+  '劳动节',
+  '青年节',
+  '母亲节',
+  '儿童节',
+  '父亲节',
+  '建军节',
+  '教师节',
+  '国庆节',
+  '万圣节',
+  '平安夜',
+  '圣诞节',
+]);
+
+const dayInfoCache = new Map<string, LunarDayInfo | null>();
+
+/**
+ * Lunar details of a Gregorian day for display. Returns null outside the range
+ * verified against the Hong Kong Observatory tables, so the page never shows a
+ * lunar date that has not been checked. Festivals are read from the corrected
+ * date, which keeps the 2057 month boundary in step with HKO.
+ */
+export function lunarDayInfo(date: string): LunarDayInfo | null {
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date))
+    throw new RangeError(
+      'Expected a valid Gregorian date in yyyy-MM-dd format.',
+    );
+  const cached = dayInfoCache.get(date);
+  if (cached !== undefined) return cached;
+  if (date < LUNAR_MIN_SOLAR_DATE || date > LUNAR_MAX_SOLAR_DATE) {
+    dayInfoCache.set(date, null);
+    return null;
+  }
+  const lunarDate = lunarFromSolar(date);
+  const signedMonth = lunarDate.isLeapMonth
+    ? -lunarDate.month
+    : lunarDate.month;
+  const lunar = Lunar.fromYmd(lunarDate.year, signedMonth, lunarDate.day);
+  const [year, month, day] = date.split('-').map(Number);
+  const solarTerm = Solar.fromYmd(year, month, day).getLunar().getJieQi();
+  const monthName = `${lunar.getMonthInChinese()}月`;
+  const dayName = lunar.getDayInChinese();
+  const festival = lunar.getFestivals()[0] ?? null;
+  const info: LunarDayInfo = {
+    lunar: lunarDate,
+    lunarDateLabel: `${monthName}${dayName}`,
+    label:
+      festival ?? (solarTerm || (lunarDate.day === 1 ? monthName : dayName)),
+    kind: festival
+      ? 'festival'
+      : solarTerm
+        ? 'solar-term'
+        : lunarDate.day === 1
+          ? 'month'
+          : 'day',
+    festival,
+    solarTerm: solarTerm || null,
+    solarFestivals: Solar.fromYmd(year, month, day)
+      .getFestivals()
+      .filter((name) => solarFestivalNames.has(name))
+      .map((name) => (name === '元旦节' ? '元旦' : name)),
+    yearGanZhi: lunar.getYearInGanZhi(),
+    zodiac: lunar.getYearShengXiao(),
+    monthGanZhi: lunar.getMonthInGanZhi(),
+    dayGanZhi: lunar.getDayInGanZhi(),
+  };
+  if (dayInfoCache.size > 6000) dayInfoCache.clear();
+  dayInfoCache.set(date, info);
+  return info;
+}
+
+/** 乙巳蛇年: the lunar year name used in headings and day details. */
+export function lunarYearLabel(info: LunarDayInfo): string {
+  return `${info.yearGanZhi}${info.zodiac}年`;
+}

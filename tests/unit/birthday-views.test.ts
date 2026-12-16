@@ -5,6 +5,15 @@ import { BirthdayCalendar } from '@/features/calendar';
 import { Dashboard } from '@/features/dashboard';
 import type { ContactDTO, Workspace } from '@/lib/types';
 
+// The calendar reads the address bar and saves quick additions; neither can
+// run in the unit suite, and the action entry would pull in the database.
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/features/use-action', () => ({
+  useAction: () => ({ pending: false, run: async () => ({ ok: true }) }),
+}));
+
 const contact = (overrides: Partial<ContactDTO> = {}): ContactDTO => ({
   id: 'lunar-contact',
   name: '农历寿星',
@@ -65,9 +74,12 @@ describe('birthday display boundaries', () => {
         workspace: workspace([contact({ lunarMonth: 12, lunarDay: 30 })]),
       }),
     );
-    expect(html).toContain('2101-01-28，1 位生日');
+    // 2101-01-28 is Lunar New Year's Eve of the year 2100 (庚申).
+    expect(html).toContain('2101-01-28，星期五，农历腊月廿九，除夕，1 位生日');
     expect(html).toContain('value="2101" selected=""');
-    expect(html).toContain('超出部分不参与显示');
+    expect(html).toContain('范围外的日期只显示公历');
+    // The last verified month: there is nothing to move forward to.
+    expect(html).toMatch(/<button[^>]*disabled="" aria-label="下个月"/);
   });
 
   it('keeps both birthdays of one lunar contact in the Gregorian year distribution', () => {
@@ -124,8 +136,11 @@ describe('birthday display boundaries', () => {
         workspace: workspace([contact()]),
       }),
     );
-    expect(html).toContain('1900-01-31，1 位生日');
+    expect(html).toContain('1900-01-31，星期三，农历正月初一，春节，1 位生日');
     expect(html).not.toContain('农历寿星。');
+    // Days before the verified range show their solar date only.
+    expect(html).toContain('aria-label="1900-01-30，星期二，0 位生日"');
+    expect(html).toMatch(/<button[^>]*disabled="" aria-label="上个月"/);
   });
 
   it('counts the supported January birthday at the lunar lower bound', () => {

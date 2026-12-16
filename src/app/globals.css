@@ -1904,6 +1904,16 @@ input[type='checkbox'] {
   min-width: 135px;
   text-align: center;
 }
+.calendar-heading-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.calendar-lunar-year {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: -2px;
+}
 .calendar-weekdays,
 .calendar-grid {
   display: grid;
@@ -1931,24 +1941,85 @@ input[type='checkbox'] {
   background: var(--surface-muted);
   color: var(--muted);
 }
+.calendar-cell.selected {
+  box-shadow: inset 0 0 0 2px #a5b4fc;
+}
+/* The day header fills the top of the cell: solar day, lunar day, solar festival. */
 .calendar-day {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
   border: 0;
   background: transparent;
+  padding: 0 0 7px;
+  color: inherit;
+  text-align: left;
+}
+.calendar-day:hover {
+  opacity: 0.8;
+}
+.calendar-day-number {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
   width: 27px;
   height: 27px;
   border-radius: 8px;
-  font-size: 11px;
-  margin-bottom: 8px;
-  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
 }
-.calendar-day:hover {
-  background: var(--primary-soft);
+.calendar-cell.weekend .calendar-day-number {
+  color: var(--accent-muted);
 }
-.calendar-cell.today .calendar-day {
+.calendar-cell.today .calendar-day-number {
   background: var(--button-primary);
   color: white;
+}
+.calendar-lunar {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.calendar-lunar.month {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.calendar-lunar.festival {
+  color: var(--danger);
+  font-weight: 600;
+}
+.calendar-lunar.solar-term {
+  color: var(--success);
+  font-weight: 600;
+}
+.calendar-solar-festival {
+  margin-left: auto;
+  font-size: 9px;
+  color: var(--warm-foreground);
+  white-space: nowrap;
+}
+.calendar-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0;
+  padding: 12px 23px;
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+.calendar-stats > span + span::before {
+  content: '·';
+  margin: 0 14px;
+  color: var(--border-strong);
+}
+.calendar-stats-today {
+  color: var(--warm-foreground);
+  font-weight: 600;
 }
 .calendar-event {
   display: flex;
@@ -1988,32 +2059,108 @@ input[type='checkbox'] {
 .calendar-week .calendar-cell {
   min-height: 300px;
 }
-.calendar-list-row {
+.calendar-list {
+  border-top: 1px solid var(--border);
+}
+.calendar-list-item {
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 17px 24px;
   border-top: 1px solid var(--border);
 }
+.calendar-list-item:first-child {
+  border-top: 0;
+}
+.calendar-list-events {
+  flex: 1;
+  min-width: 0;
+}
+.calendar-list-events .birthday-row {
+  border-bottom: 1px solid var(--border);
+}
+.calendar-list-events .birthday-row:last-child {
+  border-bottom: 0;
+}
 .calendar-list-date {
-  width: 70px;
+  width: 86px;
   text-align: center;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   flex-shrink: 0;
+  line-height: 1.4;
 }
 .calendar-list-date strong {
   display: block;
   color: var(--foreground);
   font-size: 24px;
-  line-height: 1.4;
+  line-height: 1.2;
+}
+.calendar-list-lunar {
+  display: block;
+  font-weight: 600;
+}
+.calendar-list-lunar.festival {
+  color: var(--danger);
+}
+.calendar-list-lunar.solar-term {
+  color: var(--success);
 }
 .calendar-legend {
   padding: 14px 22px;
   font-size: 11px;
   color: var(--muted);
   display: flex;
-  gap: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.calendar-day-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.calendar-day-facts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.calendar-day-facts > div {
+  display: flex;
+  gap: 12px;
+  font-size: 13px;
+}
+.calendar-day-facts dt {
+  width: 62px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.calendar-day-facts dd {
+  margin: 0;
+}
+.calendar-day-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.calendar-day-events {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.field-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.quick-add {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.quick-add-date {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: -6px;
 }
 .settings-layout {
   display: grid;
@@ -2913,14 +3060,27 @@ input[type='checkbox'] {
     min-width: 110px;
   }
   .calendar-cell {
-    min-height: 91px;
+    min-height: 84px;
     padding: 6px 3px;
   }
+  /* Narrow cells stack the solar day above the lunar day. */
   .calendar-day {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding-bottom: 5px;
+  }
+  .calendar-day-number {
     width: 24px;
     height: 24px;
-    font-size: 10px;
-    margin-bottom: 5px;
+    font-size: 11px;
+  }
+  .calendar-lunar {
+    font-size: 9px;
+  }
+  .calendar-solar-festival,
+  .calendar-legend-keys {
+    display: none;
   }
   .calendar-event {
     padding: 3px;
@@ -2938,16 +3098,25 @@ input[type='checkbox'] {
     font-size: 8px;
     padding: 3px 0;
   }
-  .calendar-list-row {
-    padding: 15px 18px;
-    gap: 15px;
+  .calendar-list-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 10px 10px 0;
   }
   .calendar-list-date {
-    width: 45px;
+    width: auto;
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: 8px;
     font-size: 10px;
   }
   .calendar-list-date strong {
     font-size: 20px;
+  }
+  .calendar-stats {
+    padding: 10px 15px;
   }
   .calendar-legend {
     padding: 13px 15px;
