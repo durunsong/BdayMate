@@ -457,3 +457,58 @@ export function timeZoneGroups(current?: string): TimeZoneGroup[] {
   if (!current || timeZones.includes(current)) return grouped;
   return [{ label: '当前设置', zones: [current] }, ...grouped];
 }
+
+// Everyday names for the zones this product's users actually pick, so the
+// picker can be searched without knowing the IANA identifier.
+const zoneAliases: Record<string, string> = {
+  'Asia/Shanghai': '中国 上海 北京',
+  'Asia/Hong_Kong': '中国香港 香港',
+  'Asia/Macau': '中国澳门 澳门',
+  'Asia/Taipei': '中国台湾 台北',
+  'Asia/Tokyo': '日本 东京',
+  'Asia/Seoul': '韩国 首尔',
+  'Asia/Singapore': '新加坡',
+  'Asia/Bangkok': '泰国 曼谷',
+  'Asia/Dubai': '阿联酋 迪拜',
+  'Europe/London': '英国 伦敦',
+  'Europe/Paris': '法国 巴黎',
+  'Europe/Berlin': '德国 柏林',
+  'America/New_York': '美国 纽约 东部',
+  'America/Chicago': '美国 芝加哥 中部',
+  'America/Los_Angeles': '美国 洛杉矶 西部',
+  'Australia/Sydney': '澳洲 悉尼',
+  UTC: '协调世界时 世界标准时间',
+};
+
+function normalize(text: string): string {
+  return text.toLowerCase().replace(/[\s_]+/g, '');
+}
+
+function searchText(zone: string): string {
+  const region = zone.includes('/') ? zone.split('/')[0] : zone;
+  return normalize(
+    `${zone} ${regionLabels[region] ?? ''} ${zoneAliases[zone] ?? ''}`,
+  );
+}
+
+/**
+ * Keeps the groups whose zones match every whitespace-separated term. Case,
+ * spaces and underscores are ignored, so "new york" finds America/New_York and
+ * "上海" or "亚洲" find their zones; an empty query keeps every group.
+ */
+export function filterTimeZoneGroups(
+  groups: TimeZoneGroup[],
+  query: string,
+): TimeZoneGroup[] {
+  const terms = query.trim().split(/\s+/).filter(Boolean).map(normalize);
+  if (!terms.length) return groups;
+  const filtered: TimeZoneGroup[] = [];
+  for (const group of groups) {
+    const zones = group.zones.filter((zone) => {
+      const text = searchText(zone);
+      return terms.every((term) => text.includes(term));
+    });
+    if (zones.length) filtered.push({ label: group.label, zones });
+  }
+  return filtered;
+}

@@ -25,7 +25,7 @@ import {
   Textarea,
 } from '@/components/ui';
 import type { ContactDTO, Workspace } from '@/lib/types';
-import { timeZoneGroups } from '@/lib/time-zones';
+import { TimeZoneSelect } from '@/features/time-zone-select';
 import { greetingPresets } from '@/lib/greeting-presets';
 import './greeting-editor.css';
 import { useAction } from '@/features/use-action';
@@ -43,21 +43,16 @@ export function TimeZoneField({
   id?: string;
   hint?: string;
 }) {
-  // A real select lists every zone at once; a datalist filtered its options by
-  // the current value, which left a single suggestion on screen.
+  // A native select turns 419 zones into a menu taller than the screen, so the
+  // field uses the searchable picker; Field only wires its own controls, hence
+  // the hint is attached here.
   return (
     <Field id={id} label="时区" hint={hint}>
-      <Select id={id} name="timeZone" required defaultValue={defaultValue}>
-        {timeZoneGroups(defaultValue).map((group) => (
-          <optgroup key={group.label} label={group.label}>
-            {group.zones.map((zone) => (
-              <option key={zone} value={zone}>
-                {zone}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </Select>
+      <TimeZoneSelect
+        id={id}
+        defaultValue={defaultValue}
+        describedBy={hint ? `${id}-hint` : undefined}
+      />
     </Field>
   );
 }
